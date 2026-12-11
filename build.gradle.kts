@@ -163,6 +163,16 @@ subprojects {
             }
             named("debug") {
                 versionNameSuffix = ".debug"
+                // The CI artifact is a debug build that gets installed as a daily driver.
+                // Unshrunk, the debug dex is several times the release size, which is the
+                // remaining reason cold start and list scrolling feel heavier than release.
+                // -dontobfuscate in proguard-rules.pro keeps names and stack traces readable.
+                isMinifyEnabled = isApp
+                isShrinkResources = isApp
+                proguardFiles(
+                    getDefaultProguardFile("proguard-android-optimize.txt"),
+                    "proguard-rules.pro"
+                )
             }
         }
 

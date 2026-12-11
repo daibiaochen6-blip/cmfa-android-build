@@ -1,14 +1,17 @@
 package com.example.cmfamochi
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiIconButton
@@ -36,12 +39,14 @@ fun HomePage(state: AppState, nav: MochiNavigator) {
                 MochiListRow(
                     title = "配置",
                     subtitle = if (state.configName.isBlank()) "尚未导入订阅" else state.configName,
+                    leading = { MochiIonicon("document-text") },
                     chevron = true,
                     onClick = { nav.push(Routes.Configs) },
                 )
                 MochiListRow(
                     title = "节点",
                     subtitle = currentNode(state),
+                    leading = { MochiIonicon("git-network") },
                     chevron = true,
                     onClick = { nav.push(Routes.Proxies) },
                 )
@@ -53,14 +58,22 @@ fun HomePage(state: AppState, nav: MochiNavigator) {
                 header = "状态",
                 footer = "流量为本次内核会话的累计值。",
             ) {
-                MochiListRow(title = "累计流量", value = formatTraffic(state.trafficTotal))
-                MochiListRow(title = "访问控制", value = state.accessModeLabel)
+                MochiListRow(
+                    title = "累计流量",
+                    value = formatTraffic(state.trafficTotal),
+                    leading = { MochiIonicon("swap-vertical") },
+                )
+                MochiListRow(
+                    title = "访问控制",
+                    value = state.accessModeLabel,
+                    leading = { MochiIonicon("shield-checkmark") },
+                )
             }
         }
     }
 }
 
-/** One primary control: solid tonal while stopped, solid primary while running. */
+/** One primary control, with the world outline sitting behind it as a quiet backdrop. */
 @Composable
 private fun PowerStage(state: AppState) {
     val cs = MochiTheme.colorScheme
@@ -69,23 +82,33 @@ private fun PowerStage(state: AppState) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = AegisLayout.Stage),
+            .padding(bottom = AegisLayout.Section),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        MochiIconButton(
-            onClick = { state.toggleRunning() },
-            style = if (running) MochiButtonStyle.Filled else MochiButtonStyle.Tonal,
-            size = 96.dp,
-            modifier = Modifier.semantics {
-                contentDescription = if (running) "停止代理" else "开启代理"
-            },
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(212.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            MochiIonicon(
-                if (running) "stop" else "power",
-                style = MochiIconStyle.Filled,
-                size = 40.dp,
-            )
+            // Drawn first so it stays behind the button and never takes pointer input.
+            WorldMapBackground(Modifier.matchParentSize())
+
+            MochiIconButton(
+                onClick = { state.toggleRunning() },
+                style = if (running) MochiButtonStyle.Filled else MochiButtonStyle.Tonal,
+                size = 96.dp,
+                modifier = Modifier.semantics {
+                    contentDescription = if (running) "停止代理" else "开启代理"
+                },
+            ) {
+                MochiIonicon(
+                    if (running) "stop" else "power",
+                    style = MochiIconStyle.Filled,
+                    size = 40.dp,
+                )
+            }
         }
 
         Column(
@@ -103,6 +126,39 @@ private fun PowerStage(state: AppState) {
                 color = cs.onSurfaceVariant,
             )
         }
+
+        NodeConnectionStatus(state)
+    }
+}
+
+/** Node and connection state, one short fact per line instead of a joined range. */
+@Composable
+private fun NodeConnectionStatus(state: AppState) {
+    val cs = MochiTheme.colorScheme
+    val running = state.running
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            text = "节点 ${currentNode(state)}",
+            style = MochiTheme.textStyles.footnote,
+            color = cs.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = when {
+                running && state.tunMode -> "已连接，全局流量由 TUN 接管"
+                running -> "已连接，仅本机代理端口可用"
+                else -> "未连接"
+            },
+            style = MochiTheme.textStyles.footnote,
+            color = if (running) cs.primary else cs.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

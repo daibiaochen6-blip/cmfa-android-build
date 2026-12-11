@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import kotlinx.collections.immutable.persistentListOf
 import ui.feice.mochi.basic.MochiBarButton
+import ui.feice.mochi.icons.MochiIonicon
 import ui.feice.mochi.basic.MochiBarIconButton
 import ui.feice.mochi.basic.MochiSheet
 import ui.feice.mochi.basic.MochiSheetContent
@@ -52,18 +53,21 @@ fun SettingsPage(state: AppState, controller: ThemeController, nav: MochiNavigat
                 MochiListSection(header = "外观") {
                     MochiListPickerRow(
                         title = "主题",
+leading = { MochiIonicon("contrast") },
                         options = persistentListOf("跟随系统", "浅色", "深色"),
                         selectedIndex = state.appearance.ordinal,
                         onSelect = { state.appearance = Appearance.entries[it] },
                     )
                     MochiListPickerRow(
                         title = "颜色",
+leading = { MochiIonicon("color-palette") },
                         options = persistentListOf("跟随壁纸取色", "自定义"),
                         selectedIndex = state.colorSource.ordinal,
                         onSelect = { state.colorSource = ColorSource.entries[it] },
                     )
                     MochiListRow(
                         title = "强调色",
+leading = { MochiIonicon("brush") },
                         subtitle = if (customColor) "点按色块调整" else "选择「自定义」后可调整",
                         enabled = customColor,
                         onClick = { if (customColor) colorDialog = true },
@@ -85,12 +89,14 @@ fun SettingsPage(state: AppState, controller: ThemeController, nav: MochiNavigat
                 ) {
                     MochiListPickerRow(
                         title = "运行模式",
+leading = { MochiIonicon("speedometer") },
                         options = persistentListOf("直连", "全局", "规则", "脚本"),
                         selectedIndex = state.modeIndex,
                         onSelect = { state.setMode(it) },
                     )
                     MochiListRow(
                         title = "TUN 模式",
+leading = { MochiIonicon("flash") },
                         trailing = {
                             MochiSwitch(
                                 checked = state.tunMode,
@@ -100,6 +106,7 @@ fun SettingsPage(state: AppState, controller: ThemeController, nav: MochiNavigat
                     )
                     MochiListRow(
                         title = "自动启动",
+leading = { MochiIonicon("power") },
                         subtitle = "设备开机后自动开启代理",
                         trailing = {
                             MochiSwitch(
@@ -110,6 +117,7 @@ fun SettingsPage(state: AppState, controller: ThemeController, nav: MochiNavigat
                     )
                     MochiListRow(
                         title = "允许局域网连接",
+leading = { MochiIonicon("wifi") },
                         trailing = {
                             MochiSwitch(
                                 checked = state.allowLan,
@@ -119,6 +127,7 @@ fun SettingsPage(state: AppState, controller: ThemeController, nav: MochiNavigat
                     )
                     MochiListRow(
                         title = "HTTP 代理",
+leading = { MochiIonicon("server") },
                         trailing = {
                             MochiSwitch(
                                 checked = state.httpProxy,
@@ -128,6 +137,7 @@ fun SettingsPage(state: AppState, controller: ThemeController, nav: MochiNavigat
                     )
                     MochiListRow(
                         title = "DNS 劫持",
+leading = { MochiIonicon("link") },
                         trailing = {
                             MochiSwitch(
                                 checked = state.dnsHijack,
@@ -137,6 +147,7 @@ fun SettingsPage(state: AppState, controller: ThemeController, nav: MochiNavigat
                     )
                     MochiListRow(
                         title = "IPv6",
+leading = { MochiIonicon("globe") },
                         trailing = {
                             MochiSwitch(
                                 checked = state.ipv6,
@@ -151,6 +162,7 @@ fun SettingsPage(state: AppState, controller: ThemeController, nav: MochiNavigat
                 MochiListSection(header = "访问控制") {
                     MochiListRow(
                         title = "访问控制",
+leading = { MochiIonicon("shield-checkmark") },
                         subtitle = accessControlSummary(state),
                         chevron = true,
                         onClick = { nav.push(Routes.AccessControl) },
@@ -162,17 +174,23 @@ fun SettingsPage(state: AppState, controller: ThemeController, nav: MochiNavigat
                 MochiListSection(header = "端口") {
                     MochiListRow(
                         title = "混合端口",
+leading = { MochiIonicon("git-network") },
                         value = state.mixedPort,
                         chevron = true,
                         onClick = { openPort("mixed", state.mixedPort) },
                     )
                     MochiListRow(
                         title = "SOCKS 端口",
+leading = { MochiIonicon("swap-vertical") },
                         value = state.socksPort,
                         chevron = true,
                         onClick = { openPort("socks", state.socksPort) },
                     )
-                    MochiListRow(title = "DNS 端口", value = state.dnsPort)
+                    MochiListRow(
+                        title = "DNS 端口",
+                        value = state.dnsPort,
+                        leading = { MochiIonicon("server") },
+                    )
                 }
             }
 
@@ -180,18 +198,21 @@ fun SettingsPage(state: AppState, controller: ThemeController, nav: MochiNavigat
                 MochiListSection(header = "信息与支持") {
                     MochiListRow(
                         title = "日志",
+leading = { MochiIonicon("document-text") },
                         subtitle = "查看最近的运行记录",
                         chevron = true,
                         onClick = { nav.push(Routes.Logs) },
                     )
                     MochiListRow(
                         title = "帮助",
+leading = { MochiIonicon("help-circle") },
                         subtitle = "常见问题与使用说明",
                         chevron = true,
                         onClick = { nav.push(Routes.Help) },
                     )
                     MochiListRow(
                         title = "关于",
+leading = { MochiIonicon("information-circle") },
                         subtitle = "版本与组件信息",
                         chevron = true,
                         onClick = { nav.push(Routes.About) },
