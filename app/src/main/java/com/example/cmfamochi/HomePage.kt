@@ -16,8 +16,6 @@ import androidx.compose.ui.unit.dp
 import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiIconButton
 import ui.feice.mochi.basic.Text
-import ui.feice.mochi.icons.MochiIconStyle
-import ui.feice.mochi.icons.MochiIonicon
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.MochiListSection
 import ui.feice.mochi.navigation.MochiNavigator
@@ -39,14 +37,14 @@ fun HomePage(state: AppState, nav: MochiNavigator) {
                 MochiListRow(
                     title = "配置",
                     subtitle = if (state.configName.isBlank()) "尚未导入订阅" else state.configName,
-                    leading = { MochiIonicon("document-text") },
+                    leading = { AegisIcon(AegisIcons.File) },
                     chevron = true,
                     onClick = { nav.push(Routes.Configs) },
                 )
                 MochiListRow(
                     title = "节点",
                     subtitle = currentNode(state),
-                    leading = { MochiIonicon("git-network") },
+                    leading = { AegisIcon(AegisIcons.Branch) },
                     chevron = true,
                     onClick = { nav.push(Routes.Proxies) },
                 )
@@ -60,13 +58,16 @@ fun HomePage(state: AppState, nav: MochiNavigator) {
             ) {
                 MochiListRow(
                     title = "累计流量",
-                    value = formatTraffic(state.trafficTotal),
-                    leading = { MochiIonicon("swap-vertical") },
+                    leading = { AegisIcon(AegisIcons.Transfer) },
+                    // Monospaced digits keep the reading from shifting as the value grows.
+                    trailing = {
+                        NumericValue(formatTraffic(state.trafficTotal), width = 92.dp)
+                    },
                 )
                 MochiListRow(
                     title = "访问控制",
                     value = state.accessModeLabel,
-                    leading = { MochiIonicon("shield-checkmark") },
+                    leading = { AegisIcon(AegisIcons.Shield) },
                 )
             }
         }
@@ -89,7 +90,7 @@ private fun PowerStage(state: AppState) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(212.dp),
+                .height(264.dp),
             contentAlignment = Alignment.Center,
         ) {
             // Drawn first so it stays behind the button and never takes pointer input.
@@ -103,9 +104,9 @@ private fun PowerStage(state: AppState) {
                     contentDescription = if (running) "停止代理" else "开启代理"
                 },
             ) {
-                MochiIonicon(
-                    if (running) "stop" else "power",
-                    style = MochiIconStyle.Filled,
+                AegisIcon(
+                    icon = if (running) AegisIcons.Stop else AegisIcons.Power,
+                    tint = if (running) cs.onPrimary else cs.onSecondaryContainer,
                     size = 40.dp,
                 )
             }

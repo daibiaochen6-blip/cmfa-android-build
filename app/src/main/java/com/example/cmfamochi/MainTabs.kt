@@ -4,8 +4,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import kotlinx.collections.immutable.persistentListOf
 import ui.feice.mochi.basic.MochiTabItem
-import ui.feice.mochi.icons.MochiIconStyle
-import ui.feice.mochi.icons.MochiIonicon
 import ui.feice.mochi.navigation.MochiNavigator
 import ui.feice.mochi.navigation.MochiTabScaffold
 import ui.feice.mochi.navigation.rememberMochiTabScaffoldState
@@ -17,12 +15,12 @@ fun MainTabs(state: AppState, controller: ThemeController, nav: MochiNavigator) 
         persistentListOf(
             MochiTabItem(
                 label = "主页",
-                selectedIcon = { tint -> MochiIonicon("home", tint = tint, style = MochiIconStyle.Filled) },
-            ) { tint -> MochiIonicon("home", tint = tint, style = MochiIconStyle.Outline) },
+                selectedIcon = { tint -> AegisIcon(AegisIcons.Home, tint = tint) },
+            ) { tint -> AegisIcon(AegisIcons.Home, tint = tint) },
             MochiTabItem(
                 label = "设置",
-                selectedIcon = { tint -> MochiIonicon("settings", tint = tint, style = MochiIconStyle.Filled) },
-            ) { tint -> MochiIonicon("settings", tint = tint, style = MochiIconStyle.Outline) },
+                selectedIcon = { tint -> AegisIcon(AegisIcons.Settings, tint = tint) },
+            ) { tint -> AegisIcon(AegisIcons.Settings, tint = tint) },
         )
     }
     val tabState = rememberMochiTabScaffoldState()

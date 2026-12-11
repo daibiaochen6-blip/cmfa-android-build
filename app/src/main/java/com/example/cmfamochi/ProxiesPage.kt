@@ -12,7 +12,6 @@ import ui.feice.mochi.basic.MochiBarButton
 import ui.feice.mochi.basic.MochiChip
 import ui.feice.mochi.basic.MochiChipGroup
 import ui.feice.mochi.basic.MochiEmptyState
-import ui.feice.mochi.icons.MochiIonicon
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.mochiListSection
 import ui.feice.mochi.list.rows
@@ -79,7 +78,7 @@ fun ProxiesPage(state: AppState, nav: MochiNavigator) {
                     MochiListRow(
                         title = node.name,
                         subtitle = delayLabel(node),
-                        leading = { MochiIonicon("globe") },
+                        leading = { AegisIcon(AegisIcons.Globe) },
                         checked = node.name == group.now,
                         onClick = { state.selectProxy(group.name, node.name) },
                     )

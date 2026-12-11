@@ -35,7 +35,9 @@ dependencies {
     implementation("androidx.compose.material3:material3")
 
     implementation("io.github.feice11:mochi-compose:0.3.0")
-    implementation("io.github.feice11:mochi-icons:0.3.0")
+    // mochi-icons is intentionally not used: its glyphs are decoded and animated per
+    // composition, which cost frames in long lists. Icons now ship as static vector
+    // drawables in res/drawable/ic_aegis_*.xml.
     implementation("org.jetbrains.kotlinx:kotlinx-collections-immutable:0.5.2")
 }
 

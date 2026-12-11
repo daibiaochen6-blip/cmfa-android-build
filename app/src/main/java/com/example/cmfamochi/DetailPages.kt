@@ -21,7 +21,6 @@ import ui.feice.mochi.basic.MochiTextField
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.basic.mochiSheetBackdrop
 import ui.feice.mochi.basic.rememberMochiSheetState
-import ui.feice.mochi.icons.MochiIonicon
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.MochiListSection
 import ui.feice.mochi.list.mochiListSection
@@ -62,7 +61,7 @@ fun ConfigsPage(state: AppState, nav: MochiNavigator) {
                     MochiEmptyState(
                         title = "还没有配置",
                         message = "导入机场订阅链接后，即可选择节点并开启代理。",
-                        icon = { MochiIonicon("cloud-download", size = 40.dp) },
+                        icon = { AegisIcon(AegisIcons.Download, size = 40.dp) },
                         action = {
                             MochiButton(onClick = { importSheet.show() }) { Text("导入订阅") }
                         },
@@ -92,7 +91,7 @@ fun ConfigsPage(state: AppState, nav: MochiNavigator) {
             title = "导入订阅",
             navigationIcon = {
                 MochiBarIconButton(onClick = { importSheet.hide() }) {
-                    MochiIonicon("close", contentDescription = "关闭")
+                    AegisIcon(AegisIcons.Close, contentDescription = "关闭")
                 }
             },
             actions = {

@@ -1,17 +1,22 @@
 package com.example.cmfamochi
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.persistentListOf
 import ui.feice.mochi.basic.MochiBarButton
-import ui.feice.mochi.icons.MochiIonicon
 import ui.feice.mochi.basic.MochiBarIconButton
 import ui.feice.mochi.basic.MochiSheet
 import ui.feice.mochi.basic.MochiSheetContent
@@ -21,11 +26,11 @@ import ui.feice.mochi.basic.MochiTextField
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.basic.mochiSheetBackdrop
 import ui.feice.mochi.basic.rememberMochiSheetState
-import ui.feice.mochi.icons.MochiIonicon
 import ui.feice.mochi.list.MochiListPickerRow
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.MochiListSection
 import ui.feice.mochi.navigation.MochiNavigator
+import ui.feice.mochi.theme.MochiTheme
 import ui.feice.mochi.theme.ThemeController
 
 /**
@@ -53,21 +58,21 @@ fun SettingsPage(state: AppState, controller: ThemeController, nav: MochiNavigat
                 MochiListSection(header = "外观") {
                     MochiListPickerRow(
                         title = "主题",
-leading = { MochiIonicon("contrast") },
+                        leading = { AegisIcon(AegisIcons.Contrast) },
                         options = persistentListOf("跟随系统", "浅色", "深色"),
                         selectedIndex = state.appearance.ordinal,
                         onSelect = { state.appearance = Appearance.entries[it] },
                     )
                     MochiListPickerRow(
                         title = "颜色",
-leading = { MochiIonicon("color-palette") },
+                        leading = { AegisIcon(AegisIcons.Palette) },
                         options = persistentListOf("跟随壁纸取色", "自定义"),
                         selectedIndex = state.colorSource.ordinal,
                         onSelect = { state.colorSource = ColorSource.entries[it] },
                     )
                     MochiListRow(
                         title = "强调色",
-leading = { MochiIonicon("brush") },
+                        leading = { AegisIcon(AegisIcons.Brush) },
                         subtitle = if (customColor) "点按色块调整" else "选择「自定义」后可调整",
                         enabled = customColor,
                         onClick = { if (customColor) colorDialog = true },
@@ -89,14 +94,14 @@ leading = { MochiIonicon("brush") },
                 ) {
                     MochiListPickerRow(
                         title = "运行模式",
-leading = { MochiIonicon("speedometer") },
+                        leading = { AegisIcon(AegisIcons.Gauge) },
                         options = persistentListOf("直连", "全局", "规则", "脚本"),
                         selectedIndex = state.modeIndex,
                         onSelect = { state.setMode(it) },
                     )
                     MochiListRow(
                         title = "TUN 模式",
-leading = { MochiIonicon("flash") },
+                        leading = { AegisIcon(AegisIcons.Bolt) },
                         trailing = {
                             MochiSwitch(
                                 checked = state.tunMode,
@@ -106,7 +111,7 @@ leading = { MochiIonicon("flash") },
                     )
                     MochiListRow(
                         title = "自动启动",
-leading = { MochiIonicon("power") },
+                        leading = { AegisIcon(AegisIcons.Power) },
                         subtitle = "设备开机后自动开启代理",
                         trailing = {
                             MochiSwitch(
@@ -117,7 +122,7 @@ leading = { MochiIonicon("power") },
                     )
                     MochiListRow(
                         title = "允许局域网连接",
-leading = { MochiIonicon("wifi") },
+                        leading = { AegisIcon(AegisIcons.Wifi) },
                         trailing = {
                             MochiSwitch(
                                 checked = state.allowLan,
@@ -127,7 +132,7 @@ leading = { MochiIonicon("wifi") },
                     )
                     MochiListRow(
                         title = "HTTP 代理",
-leading = { MochiIonicon("server") },
+                        leading = { AegisIcon(AegisIcons.Server) },
                         trailing = {
                             MochiSwitch(
                                 checked = state.httpProxy,
@@ -137,7 +142,7 @@ leading = { MochiIonicon("server") },
                     )
                     MochiListRow(
                         title = "DNS 劫持",
-leading = { MochiIonicon("link") },
+                        leading = { AegisIcon(AegisIcons.Link) },
                         trailing = {
                             MochiSwitch(
                                 checked = state.dnsHijack,
@@ -147,7 +152,7 @@ leading = { MochiIonicon("link") },
                     )
                     MochiListRow(
                         title = "IPv6",
-leading = { MochiIonicon("globe") },
+                        leading = { AegisIcon(AegisIcons.Globe) },
                         trailing = {
                             MochiSwitch(
                                 checked = state.ipv6,
@@ -162,7 +167,7 @@ leading = { MochiIonicon("globe") },
                 MochiListSection(header = "访问控制") {
                     MochiListRow(
                         title = "访问控制",
-leading = { MochiIonicon("shield-checkmark") },
+                        leading = { AegisIcon(AegisIcons.Shield) },
                         subtitle = accessControlSummary(state),
                         chevron = true,
                         onClick = { nav.push(Routes.AccessControl) },
@@ -171,25 +176,28 @@ leading = { MochiIonicon("shield-checkmark") },
             }
 
             item {
-                MochiListSection(header = "端口") {
+                MochiListSection(
+                    header = "端口",
+                    footer = "DNS 端口由配置决定，暂不支持修改。",
+                ) {
+                    // All three rows share one trailing layout so the numbers line up on
+                    // the same edge, including the row that has no chevron.
                     MochiListRow(
                         title = "混合端口",
-leading = { MochiIonicon("git-network") },
-                        value = state.mixedPort,
-                        chevron = true,
+                        leading = { AegisIcon(AegisIcons.Branch) },
+                        trailing = { PortTrailing(state.mixedPort, chevron = true) },
                         onClick = { openPort("mixed", state.mixedPort) },
                     )
                     MochiListRow(
                         title = "SOCKS 端口",
-leading = { MochiIonicon("swap-vertical") },
-                        value = state.socksPort,
-                        chevron = true,
+                        leading = { AegisIcon(AegisIcons.Transfer) },
+                        trailing = { PortTrailing(state.socksPort, chevron = true) },
                         onClick = { openPort("socks", state.socksPort) },
                     )
                     MochiListRow(
                         title = "DNS 端口",
-                        value = state.dnsPort,
-                        leading = { MochiIonicon("server") },
+                        leading = { AegisIcon(AegisIcons.Server) },
+                        trailing = { PortTrailing(state.dnsPort, chevron = false) },
                     )
                 }
             }
@@ -198,21 +206,21 @@ leading = { MochiIonicon("swap-vertical") },
                 MochiListSection(header = "信息与支持") {
                     MochiListRow(
                         title = "日志",
-leading = { MochiIonicon("document-text") },
+                        leading = { AegisIcon(AegisIcons.File) },
                         subtitle = "查看最近的运行记录",
                         chevron = true,
                         onClick = { nav.push(Routes.Logs) },
                     )
                     MochiListRow(
                         title = "帮助",
-leading = { MochiIonicon("help-circle") },
+                        leading = { AegisIcon(AegisIcons.Help) },
                         subtitle = "常见问题与使用说明",
                         chevron = true,
                         onClick = { nav.push(Routes.Help) },
                     )
                     MochiListRow(
                         title = "关于",
-leading = { MochiIonicon("information-circle") },
+                        leading = { AegisIcon(AegisIcons.Info) },
                         subtitle = "版本与组件信息",
                         chevron = true,
                         onClick = { nav.push(Routes.About) },
@@ -227,7 +235,7 @@ leading = { MochiIonicon("information-circle") },
             title = if (portKey == "mixed") "混合端口" else "SOCKS 端口",
             navigationIcon = {
                 MochiBarIconButton(onClick = { portSheet.hide() }) {
-                    MochiIonicon("close", contentDescription = "关闭")
+                    AegisIcon(AegisIcons.Close, contentDescription = "关闭")
                 }
             },
             actions = {
@@ -273,4 +281,28 @@ private fun accessControlSummary(state: AppState): String = when (state.accessMo
     0 -> "已关闭，所有应用直连"
     1 -> "白名单模式，已启用 ${state.enabledAppCount} 个应用"
     else -> "黑名单模式，已排除 ${state.enabledAppCount} 个应用"
+}
+
+/**
+ * Shared trailing layout for the port rows: a fixed-width monospaced number followed by
+ * either a chevron or an equal-width gap, so every number ends on the same vertical line.
+ */
+@Composable
+private fun PortTrailing(value: String, chevron: Boolean) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.End,
+    ) {
+        NumericValue(value)
+        if (chevron) {
+            Spacer(Modifier.width(6.dp))
+            AegisIcon(
+                icon = AegisIcons.Chevron,
+                size = 14.dp,
+                tint = MochiTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            Spacer(Modifier.width(20.dp))
+        }
+    }
 }

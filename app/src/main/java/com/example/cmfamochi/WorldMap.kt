@@ -28,6 +28,12 @@ import ui.feice.mochi.theme.MochiTheme
 private const val MAP_WIDTH = 1000f
 private const val MAP_HEIGHT = 394f
 
+/** Horizontal zoom: the outline bleeds past the 16.dp page gutter and is clipped by it. */
+private const val ZOOM_X = 1.30f
+
+/** Extra vertical stretch so the map fills the taller stage instead of floating in it. */
+private const val ZOOM_Y = 1.46f
+
 /** Parsed once per composition scope; 9 KB of path data costs about a millisecond. */
 @Composable
 fun WorldMapBackground(modifier: Modifier = Modifier) {
@@ -36,16 +42,19 @@ fun WorldMapBackground(modifier: Modifier = Modifier) {
 
     Canvas(modifier) {
         if (size.width <= 0f || size.height <= 0f) return@Canvas
-        val factor = size.width / MAP_WIDTH
-        val drawnHeight = MAP_HEIGHT * factor
+        val scaleX = size.width / MAP_WIDTH * ZOOM_X
+        val scaleY = scaleX * (ZOOM_Y / ZOOM_X)
+        val drawnHeight = MAP_HEIGHT * scaleY
+        // Centre horizontally: the zoomed map is wider than the content column on purpose.
+        val left = (size.width - MAP_WIDTH * scaleX) / 2f
         val top = (size.height - drawnHeight) / 2f
-        translate(top = top) {
-            scale(factor, factor, pivot = Offset.Zero) {
+        translate(left = left, top = top) {
+            scale(scaleX, scaleY, pivot = Offset.Zero) {
                 drawPath(
                     path = path,
-                    color = lineColor.copy(alpha = 0.22f),
+                    color = lineColor.copy(alpha = 0.20f),
                     style = Stroke(
-                        width = 1.0.dp.toPx() / factor,
+                        width = 1.0.dp.toPx() / ((scaleX + scaleY) / 2f),
                         cap = StrokeCap.Round,
                         join = StrokeJoin.Round,
                     ),
