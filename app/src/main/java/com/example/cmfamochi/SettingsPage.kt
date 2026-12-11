@@ -1,60 +1,28 @@
 package com.example.cmfamochi
 
-import android.os.SystemClock
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.Color
 import kotlinx.collections.immutable.persistentListOf
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import ui.feice.mochi.basic.MochiSwitch
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.list.MochiListPickerRow
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.MochiListSection
 import ui.feice.mochi.navigation.MochiNavigator
-import ui.feice.mochi.picker.MochiColorWell
 import ui.feice.mochi.theme.ThemeController
 
 @Composable
 fun SettingsPage(state: AppState, controller: ThemeController, nav: MochiNavigator) {
     var portDialog by remember { mutableStateOf<String?>(null) }
     var portValue by remember { mutableStateOf("") }
-
-    // The colour picker emits a value on every drag frame. Regenerating the whole palette
-    // (and re-theming every composable) that often is what made the sheet stutter and its
-    // close animation disappear, so coalesce updates to ~11 per second with a trailing flush.
-    val colorScope = rememberCoroutineScope()
-    var lastColorApply by remember { mutableLongStateOf(0L) }
-    var queuedColor by remember { mutableStateOf<Color?>(null) }
-    var colorJob by remember { mutableStateOf<Job?>(null) }
-
-    fun applyCustomColor(color: Color) {
-        val now = SystemClock.uptimeMillis()
-        if (now - lastColorApply >= 90) {
-            lastColorApply = now
-            state.customColor = color
-            return
-        }
-        queuedColor = color
-        if (colorJob?.isActive != true) {
-            colorJob = colorScope.launch {
-                delay(90)
-                queuedColor?.let { state.customColor = it }
-                lastColorApply = SystemClock.uptimeMillis()
-                queuedColor = null
-            }
-        }
-    }
+    var colorDialog by remember { mutableStateOf(false) }
+    val customColorEnabled = state.colorSource == ColorSource.Custom
 
     LiteLazyScaffold(title = "设置", compact = true) {
         item {
@@ -73,14 +41,16 @@ fun SettingsPage(state: AppState, controller: ThemeController, nav: MochiNavigat
                 )
                 MochiListRow(
                     title = "自定义强调色",
-                    subtitle = "点击色块打开取色器",
-                    enabled = state.colorSource == ColorSource.Custom,
+                    subtitle = if (customColorEnabled) {
+                        "点击色块打开取色器"
+                    } else {
+                        "当前跟随壁纸取色 · 选择「自定义」后可调整"
+                    },
                     trailing = {
-                        MochiColorWell(
+                        AccentColorSwatch(
                             color = state.customColor,
-                            onColorChange = { applyCustomColor(it) },
-                            title = "强调色",
-                            supportsAlpha = false,
+                            enabled = customColorEnabled,
+                            onClick = { if (customColorEnabled) colorDialog = true },
                         )
                     },
                 )
@@ -170,6 +140,18 @@ fun SettingsPage(state: AppState, controller: ThemeController, nav: MochiNavigat
                 )
             }
         }
+    }
+
+    if (colorDialog) {
+        AccentColorDialog(
+            initial = state.customColor,
+            onDismiss = { colorDialog = false },
+            onConfirm = { color ->
+                state.customColor = color
+                state.saveAppearance()
+                colorDialog = false
+            },
+        )
     }
 
     if (portDialog != null) {

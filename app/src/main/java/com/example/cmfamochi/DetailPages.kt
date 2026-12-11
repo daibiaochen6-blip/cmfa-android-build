@@ -171,14 +171,14 @@ fun AboutPage(nav: MochiNavigator) {
         navigationIcon = { MochiBackButton() },
     ) {
         MochiListSection(header = "应用") {
-            MochiListRow(title = "名称", value = "AegisX")
-            MochiListRow(title = "版本", value = "2.11.37")
-            MochiListRow(title = "内核", value = "Clash Meta")
-            MochiListRow(title = "包名", value = "com.github.metacubex.clash.mochi")
+            MochiListRow(title = "名称", subtitle = "AegisX")
+            MochiListRow(title = "版本", subtitle = "2.11.37")
+            MochiListRow(title = "内核", subtitle = "Clash Meta")
+            MochiListRow(title = "包名", subtitle = "com.github.metacubex.clash.mochi")
         }
         MochiListSection(header = "界面") {
-            MochiListRow(title = "组件库", value = "Mochi Compose 0.3.0")
-            MochiListRow(title = "设计", value = "双标签栏 · 圆形开启按钮")
+            MochiListRow(title = "组件库", subtitle = "Mochi Compose 0.3.0")
+            MochiListRow(title = "设计", subtitle = "双标签栏 · 圆形开启按钮")
         }
     }
 }
