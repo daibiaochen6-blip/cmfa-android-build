@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -60,6 +61,14 @@ data class LogEntry(val id: Long, val time: String, val level: String, val messa
 
 data class AppInfo(val label: String, val packageName: String, var enabled: Boolean = false)
 
+/** Editable fields of an existing subscription, read back from the profile manager. */
+data class ProfileDetail(
+    val name: String,
+    val source: String,
+    val ageKey: String,
+    val isUrl: Boolean,
+)
+
 enum class Appearance { System, Light, Dark }
 enum class ColorSource { Wallpaper, Custom }
 
@@ -86,6 +95,24 @@ class AppState(
         private set
     var modeIndex by mutableIntStateOf(2) // 默认规则
     var trafficTotal by mutableLongStateOf(0L)
+        private set
+    var totalUpload by mutableLongStateOf(0L)
+        private set
+    var totalDownload by mutableLongStateOf(0L)
+        private set
+    /** Bytes per second, derived from the growth of the packed traffic counter. */
+    var uploadSpeed by mutableLongStateOf(0L)
+        private set
+    var downloadSpeed by mutableLongStateOf(0L)
+        private set
+
+    /** Groups whose delay test is running right now, so the list can show progress. */
+    var testingGroups by mutableStateOf<Set<String>>(emptySet())
+        private set
+
+    /** Groups that finished at least one test; lets "0 ms" be reported as a timeout. */
+    var testedGroups by mutableStateOf<Set<String>>(emptySet())
+        private set
 
     var autoStart by mutableStateOf(false)
     var tunMode by mutableStateOf(false)
@@ -120,6 +147,17 @@ class AppState(
 
     val enabledAppCount: Int
         get() = accessApps.count { it.enabled }
+
+    /** Node the first selector currently resolves to, empty when nothing is selected. */
+    val currentNodeName: String
+        get() = proxyGroups.firstOrNull { it.now.isNotBlank() }?.now.orEmpty()
+
+    /** Delay of that node in milliseconds, or -1 when the core has not measured it yet. */
+    val currentNodeDelay: Int
+        get() = proxyGroups.asSequence()
+            .firstOrNull { it.now.isNotBlank() }
+            ?.let { group -> group.nodes.firstOrNull { it.name == group.now }?.delay }
+            ?: -1
 
     private var profiles: List<Profile> = emptyList()
     private var pollJob: Job? = null
@@ -163,12 +201,18 @@ class AppState(
         if (running) startLogObserver()
         pollJob = scope.launch(Dispatchers.IO) {
             var tick = 0
+            var lastUpload = 0L
+            var lastDownload = 0L
+            var lastSampleAt = 0L
             while (isActive) {
-                delay(4000)
+                // While the tunnel is up the panel shows live rates, so sample the counters
+                // once a second. When it is down only the state matters, so idle longer.
+                delay(if (running) 1000L else 4000L)
                 try {
                     // Prefer the broadcast-backed flag; fall back to status provider.
                     val now = Remote.broadcasts.clashRunning || statusClient.currentProfile() != null
                     if (now != running) {
+                        lastSampleAt = 0L
                         withContext(Dispatchers.Main) {
                             updateRunning(now)
                             appendLog(if (now) "代理服务已启动" else "代理服务已停止")
@@ -176,12 +220,33 @@ class AppState(
                         if (now) startLogObserver()
                     }
                     tick++
-                    // Traffic is cheap; the full proxy-group snapshot is not, so refresh
-                    // it every third tick (~12s) only while the service is running.
                     if (now) {
                         val traffic = withClash { queryTrafficTotal() }
-                        withContext(Dispatchers.Main) { trafficTotal = traffic }
-                        if (tick % 3 == 0) loadProxies()
+                        val sampledAt = SystemClock.uptimeMillis()
+                        val upload = decodeTrafficHalf((traffic ushr 32) and 0xFFFFFFFFL)
+                        val download = decodeTrafficHalf(traffic and 0xFFFFFFFFL)
+                        val elapsed = if (lastSampleAt == 0L) 0L else sampledAt - lastSampleAt
+                        // A counter that went backwards means the core restarted; report 0
+                        // instead of a meaningless spike.
+                        val uploadRate = if (elapsed > 0 && upload >= lastUpload) {
+                            (upload - lastUpload) * 1000L / elapsed
+                        } else 0L
+                        val downloadRate = if (elapsed > 0 && download >= lastDownload) {
+                            (download - lastDownload) * 1000L / elapsed
+                        } else 0L
+                        lastUpload = upload
+                        lastDownload = download
+                        lastSampleAt = sampledAt
+                        withContext(Dispatchers.Main) {
+                            trafficTotal = traffic
+                            totalUpload = upload
+                            totalDownload = download
+                            uploadSpeed = uploadRate
+                            downloadSpeed = downloadRate
+                        }
+                        // The full proxy-group snapshot is the expensive call, so it is
+                        // refreshed roughly every 12 seconds rather than every sample.
+                        if (tick % 12 == 0) loadProxies()
                     }
                 } catch (_: Exception) {
                     // Service may be starting or stopping; next tick will retry.
@@ -277,6 +342,12 @@ class AppState(
     private fun updateRunning(value: Boolean) {
         running = value
         uiPrefs.edit().putBoolean("was_running", value).apply()
+        if (!value) {
+            // Nothing is flowing once the tunnel drops; leaving the last rates on screen
+            // would read as a live connection.
+            uploadSpeed = 0L
+            downloadSpeed = 0L
+        }
     }
 
     /**
@@ -383,7 +454,8 @@ class AppState(
         }
     }
 
-    fun createProfileFromUrl(name: String, url: String) {
+    fun createProfileFromUrl(name: String, url: String, ageKey: String = "") {
+        val age = ageKey.trim().ifBlank { null }
         scope.launch(Dispatchers.IO) {
             try {
                 appendLog("正在下载订阅：$name")
@@ -393,14 +465,14 @@ class AppState(
                 val id = if (existing != null) {
                     appendLog("订阅已存在，正在更新：$name")
                     withProfile {
-                        patch(existing.uuid, name, url, 0L, null)
+                        patch(existing.uuid, name, url, 0L, age)
                         commit(existing.uuid, null)
                     }
                     existing.uuid
                 } else {
                     withProfile {
                         val id = create(Profile.Type.Url, name)
-                        patch(id, name, url, 0L, null)
+                        patch(id, name, url, 0L, age)
                         // commit() actually fetches & validates the subscription and marks it imported.
                         // Without it the profile stays pending and the service has no config to load.
                         commit(id, null)
@@ -421,6 +493,51 @@ class AppState(
                 refresh()
             } catch (e: Exception) {
                 appendLog("导入订阅失败：${e.message}", "ERROR")
+            }
+        }
+    }
+
+    /** Current editable fields of a subscription, or null when it disappeared meanwhile. */
+    fun profileDetail(name: String): ProfileDetail? =
+        profiles.firstOrNull { it.name == name }?.let { profile ->
+            ProfileDetail(
+                name = profile.name,
+                source = profile.source,
+                ageKey = profile.ageSecretKey.orEmpty(),
+                isUrl = profile.type == Profile.Type.Url,
+            )
+        }
+
+    /**
+     * Rewrite name, source and age key of an existing subscription.
+     *
+     * `patch` clones the imported files into a pending profile, so `commit` has to run
+     * afterwards to fetch and validate the new source. When the edited profile is the
+     * active one the service is restarted so the change actually reaches the core.
+     */
+    fun updateProfile(oldName: String, newName: String, source: String, ageKey: String) {
+        val profile = profiles.firstOrNull { it.name == oldName } ?: return
+        val age = ageKey.trim().ifBlank { null }
+        scope.launch(Dispatchers.IO) {
+            try {
+                appendLog("正在保存配置：$newName")
+                withProfile {
+                    patch(profile.uuid, newName, source, profile.interval, age)
+                    commit(profile.uuid, null)
+                }
+                val updated = withProfile { queryByUUID(profile.uuid) }
+                if (updated?.imported == true) {
+                    if (updated.active || updated.name == configName) {
+                        withProfile { setActive(updated) }
+                        scheduleRestart()
+                    }
+                    appendLog("配置已保存：$newName")
+                } else {
+                    appendLog("保存失败，订阅地址可能无法访问", "ERROR")
+                }
+                refresh()
+            } catch (e: Exception) {
+                appendLog("保存配置失败：${e.message}", "ERROR")
             }
         }
     }
@@ -538,15 +655,23 @@ class AppState(
 
     /** Trigger a manual delay (URL) test for a proxy group. */
     fun testDelay(group: String) {
+        if (group in testingGroups) return
+        testingGroups = testingGroups + group
         scope.launch(Dispatchers.IO) {
             try {
                 appendLog("正在测试延迟：$group")
+                // Suspends until the core has probed every node of the group, so the
+                // "testing" flag really covers the whole run.
                 withClash { healthCheck(group) }
-                delay(1200)
-                loadProxies()
-                withContext(Dispatchers.Main) { appendLog("延迟测试完成：$group") }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) { appendLog("延迟测试失败：${e.message}", "ERROR") }
+            } finally {
+                withContext(Dispatchers.Main) {
+                    testingGroups = testingGroups - group
+                    testedGroups = testedGroups + group
+                }
+                // Re-read the group so the freshly measured delays reach the list.
+                loadProxies()
             }
         }
     }

@@ -29,7 +29,7 @@ private const val MAP_WIDTH = 1000f
 private const val MAP_HEIGHT = 372f
 
 /** Horizontal zoom: the outline bleeds past the 16.dp gutter and is clipped by it. */
-private const val ZOOM_X = 1.24f
+private const val ZOOM_X = 1.48f
 
 /** Vertical stretch so the outline fills the taller stage. */
 private const val ZOOM_Y = 1.62f

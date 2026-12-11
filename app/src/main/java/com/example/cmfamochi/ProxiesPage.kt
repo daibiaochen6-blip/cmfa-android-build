@@ -25,6 +25,7 @@ fun ProxiesPage(state: AppState, nav: MochiNavigator) {
     val groupCount = state.proxyGroups.size
     val groupIndex = selectedGroup.coerceIn(0, (groupCount - 1).coerceAtLeast(0))
     val group = state.proxyGroups.getOrNull(groupIndex)
+    val testing = group != null && group.name in state.testingGroups
 
     // The snapshot is not loaded eagerly at start; fetch it when this page opens.
     LaunchedEffect(Unit) {
@@ -37,7 +38,7 @@ fun ProxiesPage(state: AppState, nav: MochiNavigator) {
         navigationIcon = { MochiBackButton() },
         actions = {
             MochiBarButton(
-                text = "测试延迟",
+                text = if (testing) "测试中" else "测试延迟",
                 navId = "proxies.testdelay",
                 onClick = { group?.let { state.testDelay(it.name) } },
             )
@@ -72,12 +73,16 @@ fun ProxiesPage(state: AppState, nav: MochiNavigator) {
             mochiListSection(
                 "nodes",
                 header = "节点",
-                footer = "当前节点：${group.now.ifBlank { "未选择" }}",
+                footer = when {
+                    testing -> "正在测试延迟，完成后会自动刷新结果。"
+                    group.name in state.testedGroups -> "当前节点：${group.now.ifBlank { "未选择" }}"
+                    else -> "点右上角「测试延迟」可测量每个节点的响应时间。"
+                },
             ) {
                 rows(group.nodes, key = { "${group.name}/${it.name}" }) { node ->
                     MochiListRow(
                         title = node.name,
-                        subtitle = delayLabel(node),
+                        subtitle = nodeStateLabel(node, testing, group.name in state.testedGroups),
                         checked = node.name == group.now,
                         onClick = { state.selectProxy(group.name, node.name) },
                     )
@@ -87,8 +92,14 @@ fun ProxiesPage(state: AppState, nav: MochiNavigator) {
     }
 }
 
-/** Type plus measured delay, written as one sentence rather than glued by a separator. */
-private fun delayLabel(node: NodeInfo): String = when {
+/**
+ * One clear state per node: a running test, a measured delay, a timeout, or untested.
+ * The core reports both "never measured" and "probe failed" as 0, so the group's own
+ * tested flag decides between the last two.
+ */
+private fun nodeStateLabel(node: NodeInfo, testing: Boolean, testedOnce: Boolean): String = when {
+    testing -> "测试中…"
     node.delay in 1..60000 -> "${node.type}，${node.delay} 毫秒"
+    testedOnce -> "${node.type}，超时"
     else -> "${node.type}，未测速"
 }

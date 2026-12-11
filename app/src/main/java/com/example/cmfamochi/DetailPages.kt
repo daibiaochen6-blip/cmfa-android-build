@@ -9,10 +9,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.dp
+import com.github.kr328.clash.BuildConfig
+import kotlinx.collections.immutable.persistentListOf
 import ui.feice.mochi.basic.MochiBarButton
 import ui.feice.mochi.basic.MochiBarIconButton
 import ui.feice.mochi.basic.MochiButton
+import ui.feice.mochi.basic.MochiDialog
+import ui.feice.mochi.basic.MochiDialogAction
+import ui.feice.mochi.basic.MochiDialogActionRole
 import ui.feice.mochi.basic.MochiEmptyState
 import ui.feice.mochi.basic.MochiSheet
 import ui.feice.mochi.basic.MochiSheetContent
@@ -29,21 +33,46 @@ import ui.feice.mochi.navigation.MochiBackButton
 import ui.feice.mochi.navigation.MochiCompactTitleScaffold
 import ui.feice.mochi.navigation.MochiNavigator
 
+/** What the single bottom sheet is currently showing. */
+private enum class ConfigSheet { None, Import, Actions, Edit }
+
 @Composable
 fun ConfigsPage(state: AppState, nav: MochiNavigator) {
-    val importSheet = rememberMochiSheetState()
-    var name by remember { mutableStateOf("") }
-    var url by remember { mutableStateOf("") }
+    val sheet = rememberMochiSheetState()
+    var mode by remember { mutableStateOf(ConfigSheet.None) }
+    var activeName by remember { mutableStateOf("") }
+    var nameField by remember { mutableStateOf("") }
+    var urlField by remember { mutableStateOf("") }
+    var ageField by remember { mutableStateOf("") }
+    var pendingDelete by remember { mutableStateOf<String?>(null) }
 
-    fun submit() {
-        if (name.isBlank() || url.isBlank()) return
-        state.createProfileFromUrl(name.trim(), url.trim())
-        name = ""
-        url = ""
-        importSheet.hide()
+    fun openImport() {
+        nameField = ""
+        urlField = ""
+        ageField = ""
+        mode = ConfigSheet.Import
+        sheet.show()
     }
 
-    Box(Modifier.mochiSheetBackdrop(importSheet)) {
+    fun openActions(profile: String) {
+        activeName = profile
+        mode = ConfigSheet.Actions
+        sheet.show()
+    }
+
+    fun openEdit() {
+        val detail = state.profileDetail(activeName)
+        if (detail == null) {
+            sheet.hide()
+            return
+        }
+        nameField = detail.name
+        urlField = detail.source
+        ageField = detail.ageKey
+        mode = ConfigSheet.Edit
+    }
+
+    Box(Modifier.mochiSheetBackdrop(sheet)) {
         LiteLazyScaffold(
             title = "配置",
             subtitle = "订阅与配置文件",
@@ -51,7 +80,7 @@ fun ConfigsPage(state: AppState, nav: MochiNavigator) {
             actions = {
                 MochiBarButton(
                     text = "导入",
-                    onClick = { importSheet.show() },
+                    onClick = { openImport() },
                     navId = "configs.import",
                 )
             },
@@ -62,7 +91,7 @@ fun ConfigsPage(state: AppState, nav: MochiNavigator) {
                         title = "还没有配置",
                         message = "导入机场订阅链接后，即可选择节点并开启代理。",
                         action = {
-                            MochiButton(onClick = { importSheet.show() }) { Text("导入订阅") }
+                            MochiButton(onClick = { openImport() }) { Text("导入订阅") }
                         },
                     )
                 }
@@ -72,12 +101,10 @@ fun ConfigsPage(state: AppState, nav: MochiNavigator) {
                     rows(state.profileNames, key = { it }) { profileName ->
                         MochiListRow(
                             title = profileName,
-                            subtitle = if (profileName == state.configName) "当前使用" else "点按启用",
+                            subtitle = if (profileName == state.configName) "当前使用" else "点按管理",
                             checked = profileName == state.configName,
-                            onClick = {
-                                state.selectProfile(profileName)
-                                nav.pop()
-                            },
+                            chevron = true,
+                            onClick = { openActions(profileName) },
                         )
                     }
                 }
@@ -85,31 +112,119 @@ fun ConfigsPage(state: AppState, nav: MochiNavigator) {
         }
     }
 
-    MochiSheet(state = importSheet, onDismiss = { }) {
+    MochiSheet(state = sheet, onDismiss = { mode = ConfigSheet.None }) {
         MochiSheetHeader(
-            title = "导入订阅",
+            title = when (mode) {
+                ConfigSheet.Edit -> "编辑配置"
+                ConfigSheet.Actions -> activeName
+                else -> "导入订阅"
+            },
             navigationIcon = {
-                MochiBarIconButton(onClick = { importSheet.hide() }) {
+                MochiBarIconButton(onClick = { sheet.hide() }) {
                     AegisIcon(AegisIcons.Close, contentDescription = "关闭")
                 }
             },
             actions = {
-                MochiBarButton(text = "导入", onClick = { submit() }, navId = "configs.submit")
+                if (mode != ConfigSheet.Actions) {
+                    MochiBarButton(
+                        text = if (mode == ConfigSheet.Edit) "保存" else "导入",
+                        navId = "configs.submit",
+                        onClick = {
+                            if (nameField.isBlank()) return@MochiBarButton
+                            if (mode == ConfigSheet.Edit) {
+                                if (urlField.isBlank()) return@MochiBarButton
+                                state.updateProfile(
+                                    oldName = activeName,
+                                    newName = nameField.trim(),
+                                    source = urlField.trim(),
+                                    ageKey = ageField,
+                                )
+                            } else {
+                                if (urlField.isBlank()) return@MochiBarButton
+                                state.createProfileFromUrl(
+                                    name = nameField.trim(),
+                                    url = urlField.trim(),
+                                    ageKey = ageField,
+                                )
+                            }
+                            sheet.hide()
+                        },
+                    )
+                }
             },
         )
         MochiSheetContent {
-            MochiTextField(
-                value = name,
-                onValueChange = { name = it },
-                placeholder = "名称，例如「主力机场」",
-            )
-            MochiTextField(
-                value = url,
-                onValueChange = { url = it },
-                placeholder = "订阅地址 https://…",
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-            )
+            when (mode) {
+                ConfigSheet.Actions -> MochiListSection(header = "") {
+                    MochiListRow(
+                        title = "设为当前配置",
+                        subtitle = if (activeName == state.configName) "正在使用" else "立即切换并重载内核",
+                        checked = activeName == state.configName,
+                        onClick = {
+                            state.selectProfile(activeName)
+                            sheet.hide()
+                        },
+                    )
+                    MochiListRow(
+                        title = "编辑配置",
+                        subtitle = "修改名称、订阅地址或私钥",
+                        chevron = true,
+                        onClick = { openEdit() },
+                    )
+                    MochiListRow(
+                        title = "删除配置",
+                        subtitle = "同时删除已下载的节点文件",
+                        onClick = {
+                            pendingDelete = activeName
+                            sheet.hide()
+                        },
+                    )
+                }
+
+                else -> {
+                    MochiTextField(
+                        value = nameField,
+                        onValueChange = { nameField = it },
+                        placeholder = "名称，例如「主力机场」",
+                    )
+                    MochiTextField(
+                        value = urlField,
+                        onValueChange = { urlField = it },
+                        placeholder = "订阅地址 https://…",
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    )
+                    MochiTextField(
+                        value = ageField,
+                        onValueChange = { ageField = it },
+                        placeholder = "AGE 私钥（选填，加密订阅才需要）",
+                    )
+                }
+            }
         }
+    }
+
+    pendingDelete?.let { target ->
+        MochiDialog(
+            visible = true,
+            onDismissRequest = { pendingDelete = null },
+            title = "删除配置",
+            message = "「$target」及其已下载的节点文件会被移除，此操作不可撤销。",
+            actions = persistentListOf(
+                MochiDialogAction(
+                    label = "取消",
+                    role = MochiDialogActionRole.Cancel,
+                    onClick = { pendingDelete = null },
+                ),
+                MochiDialogAction(
+                    label = "删除",
+                    role = MochiDialogActionRole.Destructive,
+                    onClick = {
+                        state.deleteProfile(target)
+                        pendingDelete = null
+                    },
+                ),
+            ),
+        )
     }
 }
 
@@ -163,6 +278,10 @@ fun HelpPage(nav: MochiNavigator) {
                 title = "如何开启代理？",
                 subtitle = "回到主页，点中间的圆形按钮即可开启或停止。",
             )
+            MochiListRow(
+                title = "AGE 私钥是什么？",
+                subtitle = "部分机场用 age 加密订阅内容，填上私钥才能解密；普通订阅留空即可。",
+            )
         }
         MochiListSection(
             header = "TUN 模式",
@@ -192,9 +311,14 @@ fun AboutPage(nav: MochiNavigator) {
     ) {
         MochiListSection(header = "应用") {
             MochiListRow(title = "名称", value = "AegisX")
-            MochiListRow(title = "版本", value = "2.11.37")
+            // The debug variant appends ".debug" to the version; the About page shows the
+            // release number only.
+            MochiListRow(
+                title = "版本",
+                value = BuildConfig.VERSION_NAME.removeSuffix(".debug"),
+            )
             MochiListRow(title = "内核", value = "Clash Meta")
-            MochiListRow(title = "包名", subtitle = "com.github.metacubex.clash.mochi")
+            MochiListRow(title = "包名", subtitle = BuildConfig.APPLICATION_ID)
         }
         MochiListSection(header = "界面") {
             MochiListRow(title = "组件库", subtitle = "Mochi Compose 0.3.0")

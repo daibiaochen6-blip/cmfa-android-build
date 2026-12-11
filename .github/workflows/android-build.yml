@@ -41,7 +41,7 @@ jobs:
       - name: Create local.properties
         run: |
           echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
-          echo "custom.application.id=com.github.metacubex.clash.mochi" >> local.properties
+          echo "custom.application.id=com.github.aegisx.czx" >> local.properties
           echo "remove.suffix=true" >> local.properties
           cat local.properties
 
@@ -89,7 +89,7 @@ jobs:
       - name: Create local.properties
         run: |
           echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
-          echo "custom.application.id=com.github.metacubex.clash.mochi" >> local.properties
+          echo "custom.application.id=com.github.aegisx.czx" >> local.properties
           echo "remove.suffix=true" >> local.properties
           cat local.properties
 

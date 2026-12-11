@@ -49,6 +49,10 @@ object AegisIcons {
     @DrawableRes val Close = R.drawable.ic_aegis_close
     @DrawableRes val Download = R.drawable.ic_aegis_download
     @DrawableRes val Chevron = R.drawable.ic_aegis_chevron
+    @DrawableRes val More = R.drawable.ic_aegis_more
+    @DrawableRes val Activity = R.drawable.ic_aegis_activity
+    @DrawableRes val ArrowDown = R.drawable.ic_aegis_down
+    @DrawableRes val ArrowUp = R.drawable.ic_aegis_up
 }
 
 /** Tinted static glyph; the painter is cached per resource id by Compose. */
