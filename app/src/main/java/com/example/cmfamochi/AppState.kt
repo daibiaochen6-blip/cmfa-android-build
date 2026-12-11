@@ -115,7 +115,7 @@ class AppState(
         private set
 
     var autoStart by mutableStateOf(false)
-    var tunMode by mutableStateOf(false)
+    var tunMode by mutableStateOf(true)
     var allowLan by mutableStateOf(false)
     var httpProxy by mutableStateOf(true)
     var dnsHijack by mutableStateOf(true)
@@ -169,11 +169,13 @@ class AppState(
         appearance = Appearance.entries.getOrNull(uiPrefs.getInt("appearance", 0)) ?: Appearance.System
         colorSource = ColorSource.entries.getOrNull(uiPrefs.getInt("color_source", 0)) ?: ColorSource.Wallpaper
         customColor = Color(uiPrefs.getInt("custom_color", 0xFF4A7DFF.toInt()))
-        // One-time reset so users upgrading from a build where TUN was on by default
-        // also start with it off, matching the requested default.
-        if (!uiPrefs.getBoolean("tun_reset_v2", false)) {
-            uiPrefs.edit().putBoolean("tun_reset_v2", true).apply()
-            uiStore.enableVpn = false
+        // One-time migration: builds before this one shipped TUN off, and the v2 reset
+        // forced it off for everyone. Flip existing installs to on once so the default
+        // actually reaches devices that already have a stored value.
+        if (!uiPrefs.getBoolean("tun_reset_v3", false)) {
+            uiPrefs.edit().putBoolean("tun_reset_v3", true).apply()
+            uiStore.enableVpn = true
+            tunMode = true
         }
         // Default run mode is Rule (2) on a fresh install.
         if (!uiPrefs.contains("run_mode")) {

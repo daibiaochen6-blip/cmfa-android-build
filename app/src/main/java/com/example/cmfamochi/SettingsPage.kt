@@ -1,5 +1,6 @@
 package com.example.cmfamochi
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -77,8 +78,10 @@ fun SettingsPage(state: AppState, controller: ThemeController, nav: MochiNavigat
                         enabled = customColor,
                         onClick = { if (customColor) colorDialog = true },
                         trailing = {
+                            // Show the accent the interface actually uses, not the raw seed:
+                            // the palette shifts tone, so the seed alone would mislead.
                             AccentColorSwatch(
-                                color = state.customColor,
+                                color = if (customColor) MochiTheme.colorScheme.primary else state.customColor,
                                 enabled = customColor,
                                 onClick = { colorDialog = true },
                             )
@@ -100,6 +103,7 @@ fun SettingsPage(state: AppState, controller: ThemeController, nav: MochiNavigat
                     )
                     MochiListRow(
                         title = "TUN 模式",
+                        subtitle = "接管全部应用流量，默认开启",
                         trailing = {
                             MochiSwitch(
                                 checked = state.tunMode,
@@ -252,6 +256,12 @@ fun SettingsPage(state: AppState, controller: ThemeController, nav: MochiNavigat
     if (colorDialog) {
         AccentColorDialog(
             initial = state.customColor,
+            mode = state.colorSchemeMode(),
+            isDark = when (state.appearance) {
+                Appearance.System -> isSystemInDarkTheme()
+                Appearance.Light -> false
+                Appearance.Dark -> true
+            },
             onDismiss = { colorDialog = false },
             onConfirm = { color ->
                 state.customColor = color

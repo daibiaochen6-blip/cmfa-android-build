@@ -18,9 +18,9 @@ class UiStore(context: Context) {
 
     var enableVpn: Boolean by store.boolean(
         key = "enable_vpn",
-        // AegisX ships with TUN off by default; starting the service auto-enables it
-        // because Android needs VpnService for device-wide proxying.
-        defaultValue = false
+        // AegisX ships with TUN on: Android has no system-wide proxy, so without it the
+        // proxy only serves its own local ports instead of every app.
+        defaultValue = true
     )
 
     var darkMode: DarkMode by store.enum(
