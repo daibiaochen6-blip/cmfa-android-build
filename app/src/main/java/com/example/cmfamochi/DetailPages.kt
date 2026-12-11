@@ -61,7 +61,6 @@ fun ConfigsPage(state: AppState, nav: MochiNavigator) {
                     MochiEmptyState(
                         title = "还没有配置",
                         message = "导入机场订阅链接后，即可选择节点并开启代理。",
-                        icon = { AegisIcon(AegisIcons.Download, size = 40.dp) },
                         action = {
                             MochiButton(onClick = { importSheet.show() }) { Text("导入订阅") }
                         },

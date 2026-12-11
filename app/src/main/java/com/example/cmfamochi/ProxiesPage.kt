@@ -78,7 +78,6 @@ fun ProxiesPage(state: AppState, nav: MochiNavigator) {
                     MochiListRow(
                         title = node.name,
                         subtitle = delayLabel(node),
-                        leading = { AegisIcon(AegisIcons.Globe) },
                         checked = node.name == group.now,
                         onClick = { state.selectProxy(group.name, node.name) },
                     )

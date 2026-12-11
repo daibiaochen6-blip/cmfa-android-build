@@ -94,14 +94,12 @@ fun SettingsPage(state: AppState, controller: ThemeController, nav: MochiNavigat
                 ) {
                     MochiListPickerRow(
                         title = "运行模式",
-                        leading = { AegisIcon(AegisIcons.Gauge) },
                         options = persistentListOf("直连", "全局", "规则", "脚本"),
                         selectedIndex = state.modeIndex,
                         onSelect = { state.setMode(it) },
                     )
                     MochiListRow(
                         title = "TUN 模式",
-                        leading = { AegisIcon(AegisIcons.Bolt) },
                         trailing = {
                             MochiSwitch(
                                 checked = state.tunMode,
@@ -111,7 +109,6 @@ fun SettingsPage(state: AppState, controller: ThemeController, nav: MochiNavigat
                     )
                     MochiListRow(
                         title = "自动启动",
-                        leading = { AegisIcon(AegisIcons.Power) },
                         subtitle = "设备开机后自动开启代理",
                         trailing = {
                             MochiSwitch(
@@ -122,7 +119,6 @@ fun SettingsPage(state: AppState, controller: ThemeController, nav: MochiNavigat
                     )
                     MochiListRow(
                         title = "允许局域网连接",
-                        leading = { AegisIcon(AegisIcons.Wifi) },
                         trailing = {
                             MochiSwitch(
                                 checked = state.allowLan,
@@ -132,7 +128,6 @@ fun SettingsPage(state: AppState, controller: ThemeController, nav: MochiNavigat
                     )
                     MochiListRow(
                         title = "HTTP 代理",
-                        leading = { AegisIcon(AegisIcons.Server) },
                         trailing = {
                             MochiSwitch(
                                 checked = state.httpProxy,
@@ -142,7 +137,6 @@ fun SettingsPage(state: AppState, controller: ThemeController, nav: MochiNavigat
                     )
                     MochiListRow(
                         title = "DNS 劫持",
-                        leading = { AegisIcon(AegisIcons.Link) },
                         trailing = {
                             MochiSwitch(
                                 checked = state.dnsHijack,
@@ -152,7 +146,6 @@ fun SettingsPage(state: AppState, controller: ThemeController, nav: MochiNavigat
                     )
                     MochiListRow(
                         title = "IPv6",
-                        leading = { AegisIcon(AegisIcons.Globe) },
                         trailing = {
                             MochiSwitch(
                                 checked = state.ipv6,
@@ -167,7 +160,6 @@ fun SettingsPage(state: AppState, controller: ThemeController, nav: MochiNavigat
                 MochiListSection(header = "访问控制") {
                     MochiListRow(
                         title = "访问控制",
-                        leading = { AegisIcon(AegisIcons.Shield) },
                         subtitle = accessControlSummary(state),
                         chevron = true,
                         onClick = { nav.push(Routes.AccessControl) },
@@ -184,19 +176,16 @@ fun SettingsPage(state: AppState, controller: ThemeController, nav: MochiNavigat
                     // the same edge, including the row that has no chevron.
                     MochiListRow(
                         title = "混合端口",
-                        leading = { AegisIcon(AegisIcons.Branch) },
                         trailing = { PortTrailing(state.mixedPort, chevron = true) },
                         onClick = { openPort("mixed", state.mixedPort) },
                     )
                     MochiListRow(
                         title = "SOCKS 端口",
-                        leading = { AegisIcon(AegisIcons.Transfer) },
                         trailing = { PortTrailing(state.socksPort, chevron = true) },
                         onClick = { openPort("socks", state.socksPort) },
                     )
                     MochiListRow(
                         title = "DNS 端口",
-                        leading = { AegisIcon(AegisIcons.Server) },
                         trailing = { PortTrailing(state.dnsPort, chevron = false) },
                     )
                 }
@@ -206,21 +195,18 @@ fun SettingsPage(state: AppState, controller: ThemeController, nav: MochiNavigat
                 MochiListSection(header = "信息与支持") {
                     MochiListRow(
                         title = "日志",
-                        leading = { AegisIcon(AegisIcons.File) },
                         subtitle = "查看最近的运行记录",
                         chevron = true,
                         onClick = { nav.push(Routes.Logs) },
                     )
                     MochiListRow(
                         title = "帮助",
-                        leading = { AegisIcon(AegisIcons.Help) },
                         subtitle = "常见问题与使用说明",
                         chevron = true,
                         onClick = { nav.push(Routes.Help) },
                     )
                     MochiListRow(
                         title = "关于",
-                        leading = { AegisIcon(AegisIcons.Info) },
                         subtitle = "版本与组件信息",
                         chevron = true,
                         onClick = { nav.push(Routes.About) },

@@ -58,7 +58,6 @@ fun HomePage(state: AppState, nav: MochiNavigator) {
             ) {
                 MochiListRow(
                     title = "累计流量",
-                    leading = { AegisIcon(AegisIcons.Transfer) },
                     // Monospaced digits keep the reading from shifting as the value grows.
                     trailing = {
                         NumericValue(formatTraffic(state.trafficTotal), width = 92.dp)
@@ -67,7 +66,6 @@ fun HomePage(state: AppState, nav: MochiNavigator) {
                 MochiListRow(
                     title = "访问控制",
                     value = state.accessModeLabel,
-                    leading = { AegisIcon(AegisIcons.Shield) },
                 )
             }
         }
@@ -90,7 +88,7 @@ private fun PowerStage(state: AppState) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(264.dp),
+                .height(276.dp),
             contentAlignment = Alignment.Center,
         ) {
             // Drawn first so it stays behind the button and never takes pointer input.
