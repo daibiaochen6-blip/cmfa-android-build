@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import com.example.cmfamochi.AppState
 import com.example.cmfamochi.CmfaMochiApp
+import ui.feice.mochi.utils.mochiEnableEdgeToEdge
 
 /** Entry point hosting the Mochi Compose UI, backed by the real Clash Meta core/service. */
 class MainActivity : ComponentActivity() {
@@ -23,6 +24,9 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Edge-to-edge must be requested before the activity's own onCreate so the first
+        // frame already has the Mochi system-bar treatment (no coloured bar flash).
+        mochiEnableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
         // Ask for notification permission after the first frame: requesting it inside
