@@ -35,6 +35,7 @@
 
     <application
         android:name=".MainApplication"
+        android:enableOnBackInvokedCallback="true"
         android:allowBackup="true"
         android:banner="@mipmap/ic_banner"
         android:fullBackupContent="@xml/full_backup_content"

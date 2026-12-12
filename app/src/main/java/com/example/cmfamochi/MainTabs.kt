@@ -3,6 +3,7 @@ package com.example.cmfamochi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import kotlinx.collections.immutable.persistentListOf
+import ui.feice.mochi.basic.MochiTabBarDefaults
 import ui.feice.mochi.basic.MochiTabItem
 import ui.feice.mochi.navigation.MochiNavigator
 import ui.feice.mochi.navigation.MochiTabScaffold
@@ -25,7 +26,19 @@ fun MainTabs(state: AppState, controller: ThemeController, nav: MochiNavigator) 
     }
     val tabState = rememberMochiTabScaffoldState()
 
-    MochiTabScaffold(items = tabs, state = tabState) { index ->
+    // Icon-only switches the bar to the library's compact 52dp capsule; the labelled
+    // behaviour keeps the 64dp bar with its caption under each glyph.
+    val behavior = if (state.tabBarLabels) {
+        MochiTabBarDefaults.behavior()
+    } else {
+        MochiTabBarDefaults.iconOnlyBehavior()
+    }
+
+    MochiTabScaffold(
+        items = tabs,
+        state = tabState,
+        behavior = behavior,
+    ) { index ->
         when (index) {
             0 -> HomePage(state, nav)
             else -> SettingsPage(state, controller, nav)

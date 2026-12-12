@@ -35,6 +35,9 @@ dependencies {
     implementation("androidx.compose.material3:material3")
 
     implementation("io.github.feice11:mochi-compose:0.3.0")
+    // iOS appearance module: system semantic colours (iosColorScheme) and the liquid glass
+    // material table (iosMaterials). The glass renderer itself lives in mochi-compose.
+    implementation("io.github.feice11:mochi-ios:0.3.0")
     // mochi-icons is intentionally not used: its glyphs are decoded and animated per
     // composition, which cost frames in long lists. Icons now ship as static vector
     // drawables in res/drawable/ic_aegis_*.xml.

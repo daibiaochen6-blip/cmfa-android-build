@@ -67,7 +67,7 @@ fun SettingsPage(state: AppState, controller: ThemeController, nav: MochiNavigat
                     MochiListPickerRow(
                         title = "颜色",
                         leading = { AegisIcon(AegisIcons.Palette) },
-                        options = persistentListOf("跟随壁纸取色", "自定义"),
+                        options = persistentListOf("跟随壁纸取色", "自定义", "iOS 配色"),
                         selectedIndex = state.colorSource.ordinal,
                         onSelect = { state.colorSource = ColorSource.entries[it] },
                     )
@@ -84,6 +84,52 @@ fun SettingsPage(state: AppState, controller: ThemeController, nav: MochiNavigat
                                 color = if (customColor) MochiTheme.colorScheme.primary else state.customColor,
                                 enabled = customColor,
                                 onClick = { colorDialog = true },
+                            )
+                        },
+                    )
+                    // Solid Mochi surfaces are the default; the switch swaps the whole
+                    // material table for the liquid glass one.
+                    MochiListRow(
+                        title = "液态玻璃",
+                        subtitle = if (state.liquidGlass) {
+                            "栏、面板与弹窗实时模糊折射，耗电更高"
+                        } else {
+                            "当前为 Mochi 纯色材质"
+                        },
+                        trailing = {
+                            MochiSwitch(
+                                checked = state.liquidGlass,
+                                onCheckedChange = { state.liquidGlass = it },
+                            )
+                        },
+                    )
+                }
+            }
+
+            item {
+                MochiListSection(
+                    header = "界面",
+                    footer = "仅图标底栏更矮，选中项会在图标右侧展开文字。",
+                ) {
+                    MochiListPickerRow(
+                        title = "底栏样式",
+                        options = persistentListOf("图标与文字", "仅图标"),
+                        selectedIndex = if (state.tabBarLabels) 0 else 1,
+                        onSelect = {
+                            state.tabBarLabels = it == 0
+                            state.saveLayoutPrefs()
+                        },
+                    )
+                    MochiListRow(
+                        title = "预测性返回",
+                        subtitle = "返回时页面跟手缩小并露出上一页",
+                        trailing = {
+                            MochiSwitch(
+                                checked = state.predictiveBack,
+                                onCheckedChange = {
+                                    state.predictiveBack = it
+                                    state.saveLayoutPrefs()
+                                },
                             )
                         },
                     )

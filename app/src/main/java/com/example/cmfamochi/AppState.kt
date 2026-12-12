@@ -70,7 +70,13 @@ data class ProfileDetail(
 )
 
 enum class Appearance { System, Light, Dark }
-enum class ColorSource { Wallpaper, Custom }
+
+/**
+ * Where the accent palette comes from. [Ios] takes the iOS system semantic colours from
+ * the mochi-ios module instead of generating a Material palette from a seed.
+ */
+enum class ColorSource { Wallpaper, Custom, Ios }
+
 
 /**
  * UI state backed by the real Clash Meta service (core + service modules from upstream v2.11.37).
@@ -128,6 +134,13 @@ class AppState(
     var appearance by mutableStateOf(Appearance.System)
     var colorSource by mutableStateOf(ColorSource.Wallpaper)
     var customColor by mutableStateOf(Color(0xFF4A7DFF))
+    /** Liquid glass materials (real-time blur/refraction) instead of plain Mochi surfaces. */
+    var liquidGlass by mutableStateOf(false)
+    /** Show the tab labels under the bar icons; false keeps the bar icon-only. */
+    var tabBarLabels by mutableStateOf(true)
+    /** Let the navigation host render the predictive back animation. */
+    var predictiveBack by mutableStateOf(true)
+
 
     var accessMode by mutableIntStateOf(1)
     var accessApps by mutableStateOf<List<AppInfo>>(emptyList())
@@ -169,6 +182,9 @@ class AppState(
         appearance = Appearance.entries.getOrNull(uiPrefs.getInt("appearance", 0)) ?: Appearance.System
         colorSource = ColorSource.entries.getOrNull(uiPrefs.getInt("color_source", 0)) ?: ColorSource.Wallpaper
         customColor = Color(uiPrefs.getInt("custom_color", 0xFF4A7DFF.toInt()))
+        liquidGlass = uiPrefs.getBoolean("liquid_glass", false)
+        tabBarLabels = uiPrefs.getBoolean("tab_bar_labels", true)
+        predictiveBack = uiPrefs.getBoolean("predictive_back", true)
         // One-time migration: builds before this one shipped TUN off, and the v2 reset
         // forced it off for everyone. Flip existing installs to on once so the default
         // actually reaches devices that already have a stored value.
@@ -263,7 +279,9 @@ class AppState(
             Appearance.Light -> ColorSchemeMode.MonetLight
             Appearance.Dark -> ColorSchemeMode.MonetDark
         }
-        ColorSource.Custom -> when (appearance) {
+        // The iOS palette ignores the controller entirely; keeping plain light/dark modes
+        // here only avoids asking for a wallpaper seed we will not use.
+        ColorSource.Custom, ColorSource.Ios -> when (appearance) {
             Appearance.System -> ColorSchemeMode.System
             Appearance.Light -> ColorSchemeMode.Light
             Appearance.Dark -> ColorSchemeMode.Dark
@@ -867,6 +885,15 @@ class AppState(
             .putInt("appearance", appearance.ordinal)
             .putInt("color_source", colorSource.ordinal)
             .putInt("custom_color", customColor.toArgb())
+            .putBoolean("liquid_glass", liquidGlass)
+            .apply()
+    }
+
+    /** Persisted separately so toggling the bar or back gesture skips the theme write. */
+    fun saveLayoutPrefs() {
+        uiPrefs.edit()
+            .putBoolean("tab_bar_labels", tabBarLabels)
+            .putBoolean("predictive_back", predictiveBack)
             .apply()
     }
 

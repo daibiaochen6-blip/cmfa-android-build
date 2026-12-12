@@ -233,5 +233,7 @@ private fun latencyLabel(state: AppState, testing: Boolean): String {
     if (!state.running) return "— ms"
     if (testing) return "测速中"
     val delay = state.currentNodeDelay
-    return if (delay > 0) "$delay ms" else "— ms"
+    // The core reports 65535 (and 0) for "no measurement yet"; only a real probe result
+    // within the URL-test timeout counts as a delay.
+    return if (delay in 1..60000) "$delay ms" else "— ms"
 }
