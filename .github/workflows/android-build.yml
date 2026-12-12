@@ -284,6 +284,15 @@ jobs:
       cancel-in-progress: false
 
     steps:
+      # The release body template lives in the repository, and this job otherwise
+      # never checks out the tree. A sparse checkout keeps it cheap: the binary
+      # blobs in core/src/main/jniLibs are not fetched.
+      - name: Checkout release notes
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          sparse-checkout: docs/release
+
       - name: Download release APK
         uses: actions/download-artifact@v4
         with:
