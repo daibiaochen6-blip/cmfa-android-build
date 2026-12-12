@@ -1,21 +1,37 @@
-name: Android Debug Build
+name: Android Build
 
+# Job matrix by trigger:
+#   push to main / pull_request -> Meta Debug (daily-driver artifact)
+#   tag v*                      -> Meta Release (signed) + GitHub Release
+#   workflow_dispatch           -> Meta Release (signed) for validation, never publishes
 on:
   push:
     branches: [ main, master ]
+    tags: [ 'v*' ]
   pull_request:
   workflow_dispatch:
 
+# Least privilege by default. Only the publish job elevates to contents: write.
 permissions:
   contents: read
 
 concurrency:
-  group: android-debug-${{ github.ref }}
-  cancel-in-progress: true
+  group: android-build-${{ github.ref }}
+  # A superseded branch build may be cancelled, but an in-flight release run must
+  # never be cut in half: the tag is the release trigger.
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  APP_ID: com.github.aegisx.czx
+  # SHA-256 fingerprint of the AegisX release certificate. Any APK that does not
+  # carry exactly this certificate fails the run instead of being published.
+  EXPECTED_CERT_SHA256: "CC:9E:DF:18:D7:1B:2D:25:CC:F2:A1:07:97:99:A5:7F:FD:D4:DF:68:83:B9:54:B6:CB:DC:9E:C4:4B:42:33:2E"
 
 jobs:
   build-debug:
     name: Build Meta Debug APK
+    # Tag pushes belong to the release chain; do not pay for a second R8 build.
+    if: github.event_name != 'push' || !startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
@@ -41,7 +57,7 @@ jobs:
       - name: Create local.properties
         run: |
           echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
-          echo "custom.application.id=com.github.aegisx.czx" >> local.properties
+          echo "custom.application.id=$APP_ID" >> local.properties
           echo "remove.suffix=true" >> local.properties
           cat local.properties
 
@@ -63,9 +79,13 @@ jobs:
           retention-days: 14
 
   build-release:
-    name: Build Meta Release APK
+    name: Build Meta Release APK (signed)
+    # Tag pushes and manual validation runs only. Pull requests must never reach
+    # this job: forks have no signing secrets, and an unsigned release is worse
+    # than no release.
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
 
     steps:
       - name: Checkout
@@ -89,12 +109,71 @@ jobs:
       - name: Create local.properties
         run: |
           echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
-          echo "custom.application.id=com.github.aegisx.czx" >> local.properties
+          echo "custom.application.id=$APP_ID" >> local.properties
           echo "remove.suffix=true" >> local.properties
           cat local.properties
 
       - name: Make gradlew executable
         run: chmod +x ./gradlew
+
+      # Gradle only creates signingConfigs.release when signing.properties exists;
+      # otherwise it silently falls back to the debug key. Material is therefore
+      # written before any build step and asserted below.
+      - name: Decode signing material
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in KEYSTORE_BASE64 SIGNING_STORE_PASSWORD SIGNING_KEY_ALIAS SIGNING_KEY_PASSWORD; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Secret $name is empty; refusing to run an unsigned release build."
+              exit 1
+            fi
+          done
+
+          umask 077
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > release.keystore
+          {
+            printf 'keystore.password=%s\n' "$SIGNING_STORE_PASSWORD"
+            printf 'key.alias=%s\n' "$SIGNING_KEY_ALIAS"
+            printf 'key.password=%s\n' "$SIGNING_KEY_PASSWORD"
+          } > signing.properties
+          chmod 600 release.keystore signing.properties
+
+          test -s release.keystore || { echo "::error::release.keystore is empty"; exit 1; }
+          # Key names only, never values.
+          echo "signing.properties keys: $(cut -d= -f1 signing.properties | tr '\n' ' ')"
+
+      - name: Assert release signing is configured
+        shell: bash
+        env:
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          test -s signing.properties || { echo "::error::signing.properties missing; Gradle would fall back to the debug key"; exit 1; }
+          test -s release.keystore   || { echo "::error::release.keystore missing"; exit 1; }
+
+          # -storepass:env keeps the password out of the process argument list.
+          KEYTOOL_OUT=$(keytool -list -v -keystore release.keystore \
+            -storepass:env SIGNING_STORE_PASSWORD -alias "$SIGNING_KEY_ALIAS")
+
+          ACTUAL=$(printf '%s\n' "$KEYTOOL_OUT" | awk -F': ' '/SHA256:/ { print $2; exit }')
+          NORMALIZED_ACTUAL=$(printf '%s' "$ACTUAL" | tr -d ':' | tr 'a-f' 'A-F')
+          NORMALIZED_EXPECTED=$(printf '%s' "$EXPECTED_CERT_SHA256" | tr -d ':' | tr 'a-f' 'A-F')
+
+          echo "keystore alias: $SIGNING_KEY_ALIAS"
+          echo "keystore cert SHA-256: $ACTUAL"
+          if [ "$NORMALIZED_ACTUAL" != "$NORMALIZED_EXPECTED" ]; then
+            echo "::error::Signing keystore certificate does not match the expected AegisX fingerprint."
+            exit 1
+          fi
+          echo "Signing keystore matches the expected release certificate."
 
       # assembleMetaRelease also runs lintVital; it is not needed for the APK and only
       # adds minutes to the job.
@@ -107,6 +186,74 @@ jobs:
       - name: Show APK outputs
         run: ls -lh app/build/outputs/apk/meta/release/
 
+      - name: Verify release APK signature
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          if [ -z "$SDK_ROOT" ]; then
+            echo "::error::Android SDK root is not set (ANDROID_SDK_ROOT / ANDROID_HOME)."
+            exit 1
+          fi
+          APKSIGNER=$(ls "$SDK_ROOT"/build-tools/*/apksigner | sort -V | tail -1)
+          if [ ! -x "$APKSIGNER" ]; then
+            echo "::error::apksigner not found under $SDK_ROOT/build-tools."
+            exit 1
+          fi
+          mapfile -t ARM64_APK < <(find app/build/outputs/apk/meta/release -maxdepth 1 -name '*-arm64-v8a-release.apk')
+          if [ "${#ARM64_APK[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one arm64-v8a release APK, found ${#ARM64_APK[@]}"
+            ls -l app/build/outputs/apk/meta/release/
+            exit 1
+          fi
+
+          CERT_OUTPUT=$("$APKSIGNER" verify --print-certs "${ARM64_APK[0]}")
+          ACTUAL=$(printf '%s\n' "$CERT_OUTPUT" | awk -F': ' '/SHA-256 digest/ { print $NF; exit }')
+          NORMALIZED_ACTUAL=$(printf '%s' "$ACTUAL" | tr -d ':' | tr 'a-f' 'A-F')
+          NORMALIZED_EXPECTED=$(printf '%s' "$EXPECTED_CERT_SHA256" | tr -d ':' | tr 'a-f' 'A-F')
+
+          echo "APK: ${ARM64_APK[0]}"
+          echo "APK signer SHA-256: $ACTUAL"
+          if [ "$NORMALIZED_ACTUAL" != "$NORMALIZED_EXPECTED" ]; then
+            echo "::error::Release APK is not signed with the AegisX release certificate."
+            exit 1
+          fi
+          echo "ARM64_APK=${ARM64_APK[0]}" >> "$GITHUB_ENV"
+
+      - name: Verify applicationId, version and tag
+        shell: bash
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          set -euo pipefail
+          METADATA=app/build/outputs/apk/meta/release/output-metadata.json
+          test -s "$METADATA" || { echo "::error::$METADATA missing"; exit 1; }
+
+          read -r APP_ID_ACTUAL VERSION_NAME VERSION_CODE <<<"$(python3 -c 'import json,sys; m=json.load(open(sys.argv[1])); e=m["elements"][0]; print(m["applicationId"], e["versionName"], e["versionCode"])' "$METADATA")"
+
+          echo "applicationId: $APP_ID_ACTUAL"
+          echo "versionName:   $VERSION_NAME"
+          echo "versionCode:   $VERSION_CODE"
+
+          if [ "$APP_ID_ACTUAL" != "$APP_ID" ]; then
+            echo "::error::Unexpected applicationId '$APP_ID_ACTUAL', expected '$APP_ID' (check remove.suffix / custom.application.id)."
+            exit 1
+          fi
+
+          if [ "$REF_TYPE" = "tag" ]; then
+            EXPECTED_VERSION="${GITHUB_REF_NAME#v}"
+            if [ "$VERSION_NAME" != "$EXPECTED_VERSION" ]; then
+              echo "::error::versionName '$VERSION_NAME' does not match tag '$GITHUB_REF_NAME' (expected '$EXPECTED_VERSION')."
+              exit 1
+            fi
+            echo "Tag $GITHUB_REF_NAME matches versionName $VERSION_NAME."
+          else
+            # Manual validation runs carry no tag, so the tag/version comparison is
+            # intentionally skipped. Report the version for the reviewer instead.
+            echo "Manual run (${{ github.event_name }}): tag/version consistency check skipped by design."
+            echo "APK reports versionName $VERSION_NAME ($VERSION_CODE)."
+          fi
+
       - name: Upload release APK
         uses: actions/upload-artifact@v4
         with:
@@ -114,3 +261,60 @@ jobs:
           path: app/build/outputs/apk/meta/release/*.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Remove signing material
+        if: always()
+        shell: bash
+        run: rm -f release.keystore signing.properties
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: build-release
+    # Only a pushed v* tag publishes. A workflow_dispatch that targets a tag must
+    # still stop at the build/verify stage, hence the event_name guard.
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    concurrency:
+      # Serialise publishes of the same tag; a rerun updates the existing release
+      # instead of racing it.
+      group: release-${{ github.ref }}
+      cancel-in-progress: false
+
+    steps:
+      - name: Download release APK
+        uses: actions/download-artifact@v4
+        with:
+          name: AegisX-release-apk
+          path: dist
+
+      - name: Select arm64-v8a APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          ls -l dist
+          mapfile -t APK_FILES < <(find dist -maxdepth 1 -name '*-arm64-v8a-release.apk')
+          if [ "${#APK_FILES[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one arm64-v8a APK in the artifact, found ${#APK_FILES[@]}"
+            exit 1
+          fi
+          echo "Publishing ${APK_FILES[0]}"
+          sha256sum "${APK_FILES[0]}"
+
+      - name: Create or update GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: AegisX ${{ github.ref_name }}
+          # Only the arm64-v8a build ships; the universal split has identical ABI
+          # coverage and would just add a confusing second file.
+          files: dist/*-arm64-v8a-release.apk
+          fail_on_unmatched_files: true
+          generate_release_notes: true
+          draft: false
+          prerelease: false
+          make_latest: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
