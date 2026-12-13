@@ -43,7 +43,6 @@ import android.security.NetworkSecurityPolicy
 import java.net.HttpURLConnection
 import java.net.URL
 import java.text.SimpleDateFormat
-import java.util.UUID
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
