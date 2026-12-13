@@ -39,6 +39,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ui.feice.mochi.theme.ColorSchemeMode
+import android.security.NetworkSecurityPolicy
 import java.net.HttpURLConnection
 import java.net.URL
 import java.text.SimpleDateFormat
@@ -179,6 +180,10 @@ class AppState(
             ?: -1
 
     private var profiles: List<Profile> = emptyList()
+    /** Last import that failed the reachability probe, kept for the "import anyway" path. */
+    private var pendingImportName: String? = null
+    private var pendingImportUrl: String? = null
+    private var pendingImportAge: String = ""
     private var pollJob: Job? = null
     private var restartJob: Job? = null
     private var broadcastObserver: Broadcasts.Observer? = null
@@ -481,18 +486,29 @@ class AppState(
         }
     }
 
-    fun createProfileFromUrl(name: String, url: String, ageKey: String = "") {
+    fun createProfileFromUrl(
+        name: String,
+        url: String,
+        ageKey: String = "",
+        skipProbe: Boolean = false,
+    ) {
         val age = ageKey.trim().ifBlank { null }
         scope.launch(Dispatchers.IO) {
             withContext(Dispatchers.Main) { importError = null }
             // Probe before touching the profile store: when the subscription host is
             // unreachable, commit() used to fail silently and leave a pending profile
             // behind, so the user saw "nothing happened" instead of a reason.
-            if (!probeSubscription(url)) {
+            if (!skipProbe && !probeSubscription(url)) {
+                pendingImportName = name
+                pendingImportUrl = url
+                pendingImportAge = ageKey
                 appendLog("订阅链接无法访问：$url", "ERROR")
                 withContext(Dispatchers.Main) { importError = "订阅链接无法访问请检查更新" }
                 return@launch
             }
+            pendingImportName = null
+            pendingImportUrl = null
+            pendingImportAge = ""
             try {
                 appendLog("正在下载订阅：$name")
                 // Reuse an existing profile with the same URL to avoid duplicate names,
@@ -544,6 +560,14 @@ class AppState(
         val parsed = runCatching { URL(source) }.getOrNull() ?: return true
         val scheme = parsed.protocol.orEmpty().lowercase()
         if (scheme != "http" && scheme != "https") return true
+        // network_security_config only trusts TLS, so a plain-http subscription cannot be
+        // reached from this process even though the core downloads it fine through its own
+        // Go stack. Probing it would be a guaranteed false negative.
+        if (scheme == "http" &&
+            !NetworkSecurityPolicy.getInstance().isCleartextTrafficPermitted(parsed.host)
+        ) {
+            return true
+        }
         return try {
             val connection = (parsed.openConnection() as HttpURLConnection).apply {
                 connectTimeout = PROBE_TIMEOUT_MS
@@ -554,8 +578,11 @@ class AppState(
                 setRequestProperty("User-Agent", "AegisX")
             }
             try {
-                val code = connection.responseCode
-                code in 200..399 || code == 416
+                // Any status code proves the host answered. Providers routinely answer 403,
+                // 404 or 429 to a bare request while still serving the subscription, so only
+                // transport-level failures (DNS, connect, TLS, timeout) count as unreachable.
+                connection.responseCode
+                true
             } finally {
                 connection.disconnect()
             }
@@ -563,6 +590,18 @@ class AppState(
             appendLog("订阅连通性测试失败：${e.message}", "WARN")
             false
         }
+    }
+
+    /**
+     * Retry the import that just failed the reachability probe. The probe only sees what
+     * this process can reach; the core may still fetch a URL the probe could not.
+     */
+    fun importPendingProfileAnyway() {
+        val name = pendingImportName ?: return
+        val url = pendingImportUrl ?: return
+        val age = pendingImportAge
+        importError = null
+        createProfileFromUrl(name, url, age, skipProbe = true)
     }
 
     /** Current editable fields of a subscription, or null when it disappeared meanwhile. */

@@ -241,6 +241,13 @@ fun ConfigsPage(state: AppState, nav: MochiNavigator) {
                     role = MochiDialogActionRole.Cancel,
                     onClick = { state.importError = null },
                 ),
+                // The probe only tests what this process can reach; the core downloads
+                // through its own stack, so allow the import to proceed regardless.
+                MochiDialogAction(
+                    label = "仍然导入",
+                    role = MochiDialogActionRole.Primary,
+                    onClick = { state.importPendingProfileAnyway() },
+                ),
             ),
         )
     }
