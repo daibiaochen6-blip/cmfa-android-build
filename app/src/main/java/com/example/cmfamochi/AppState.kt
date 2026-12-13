@@ -43,6 +43,7 @@ import android.security.NetworkSecurityPolicy
 import java.net.HttpURLConnection
 import java.net.URL
 import java.text.SimpleDateFormat
+import java.util.UUID
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
@@ -145,6 +146,10 @@ class AppState(
     var predictiveBack by mutableStateOf(true)
     /** Collapse the tab bar into its compact round capsule while the page scrolls; opt-in. */
     var collapseBarOnScroll by mutableStateOf(false)
+    /** Sort the node list by measured delay, fastest first; untested nodes sink to the end. */
+    var sortNodesByDelay by mutableStateOf(false)
+    /** Live filter typed into the node page search field. */
+    var nodeQuery by mutableStateOf("")
     /** Non-null while the last import attempt could not reach the subscription URL. */
     var importError by mutableStateOf<String?>(null)
 
@@ -179,7 +184,8 @@ class AppState(
             ?.let { group -> group.nodes.firstOrNull { it.name == group.now }?.delay }
             ?: -1
 
-    private var profiles: List<Profile> = emptyList()
+    private var profiles by
+        mutableStateOf<List<Profile>>(emptyList())
     /** Last import that failed the reachability probe, kept for the "import anyway" path. */
     private var pendingImportName: String? = null
     private var pendingImportUrl: String? = null
@@ -197,6 +203,7 @@ class AppState(
         tabBarLabels = uiPrefs.getBoolean("tab_bar_labels", true)
         predictiveBack = uiPrefs.getBoolean("predictive_back", true)
         collapseBarOnScroll = uiPrefs.getBoolean("collapse_bar_on_scroll", false)
+        sortNodesByDelay = uiPrefs.getBoolean("sort_nodes_by_delay", false)
         // One-time migration: builds before this one shipped TUN off, and the v2 reset
         // forced it off for everyone. Flip existing installs to on once so the default
         // actually reaches devices that already have a stored value.
@@ -301,19 +308,41 @@ class AppState(
     }
 
     /** Refresh all values from the service and persisted preferences. */
+    /**
+     * Re-read the profile store and publish it to the UI.
+     *
+     * Suspending on purpose: pull-to-refresh needs a completion signal to hide its spinner,
+     * and callers that just imported a profile want the list updated before anything else
+     * (notably before the service restart, which tears down the remote the list comes from).
+     */
+    suspend fun refreshProfiles() {
+        try {
+            val all = withProfile { queryAll() }
+            val active = withProfile { queryActive() }
+            withContext(Dispatchers.Main) {
+                profiles = all
+                profileNames = all.map { it.name }
+                configName = active?.name ?: "未选择配置"
+            }
+        } catch (e: Exception) {
+            appendLog("读取配置失败：${e.message}", "ERROR")
+        }
+    }
+
+    /**
+     * Look a profile up by name, falling back to a fresh query.
+     *
+     * The cached snapshot can lag behind the store (an import or rename happening in another
+     * coroutine), and the old code simply returned when the name was missing — which the user
+     * experienced as "delete/toggle does nothing".
+     */
+    private suspend fun findProfileByName(name: String): Profile? =
+        profiles.firstOrNull { it.name == name }
+            ?: runCatching { withProfile { queryAll() } }.getOrNull()?.firstOrNull { it.name == name }
+
     fun refresh() {
         scope.launch(Dispatchers.IO) {
-            try {
-                val all = withProfile { queryAll() }
-                val active = withProfile { queryActive() }
-                profiles = all
-                withContext(Dispatchers.Main) {
-                    profileNames = all.map { it.name }
-                    configName = active?.name ?: "未选择配置"
-                }
-            } catch (e: Exception) {
-                appendLog("读取配置失败：${e.message}", "ERROR")
-            }
+            refreshProfiles()
 
             // With the service stopped there is nothing to ask the core; every value the
             // UI needs (ports, LAN, IPv6, mode, access control) is cached locally. This
@@ -467,9 +496,13 @@ class AppState(
     }
 
     fun selectProfile(name: String) {
-        val profile = profiles.firstOrNull { it.name == name } ?: return
         scope.launch(Dispatchers.IO) {
             try {
+                val profile = findProfileByName(name)
+                if (profile == null) {
+                    appendLog("切换配置失败：未找到 $name", "ERROR")
+                    return@launch
+                }
                 // A pending profile has not been fetched yet; commit it before activation.
                 val active = if (profile.imported) profile else {
                     withProfile { commit(profile.uuid, null); queryByUUID(profile.uuid) } ?: profile
@@ -509,6 +542,9 @@ class AppState(
             pendingImportName = null
             pendingImportUrl = null
             pendingImportAge = ""
+            // Tracks a profile this call created, so a failed fetch can be rolled back instead
+            // of leaving a pending entry that never shows up in the list.
+            var createdId: UUID? = null
             try {
                 appendLog("正在下载订阅：$name")
                 // Reuse an existing profile with the same URL to avoid duplicate names,
@@ -522,30 +558,73 @@ class AppState(
                     }
                     existing.uuid
                 } else {
+                    val newId = withProfile { create(Profile.Type.Url, name) }
+                    createdId = newId
                     withProfile {
-                        val id = create(Profile.Type.Url, name)
-                        patch(id, name, url, 0L, age)
+                        patch(newId, name, url, 0L, age)
                         // commit() actually fetches & validates the subscription and marks it imported.
                         // Without it the profile stays pending and the service has no config to load.
-                        commit(id, null)
-                        id
+                        commit(newId, null)
                     }
+                    newId
                 }
                 val imported = withProfile { queryByUUID(id) }
                 if (imported?.imported == true) {
                     // Activate so the service can load the config on next start.
                     withProfile { setActive(imported) }
                     appendLog("订阅已导入并启用：$name")
+                    // Publish the new entry before the restart below: the restart tears down the
+                    // remote this list is read through, so a refresh racing it left the list stale
+                    // until the whole app was restarted.
+                    withContext(Dispatchers.Main) {
+                        if (profileNames.none { it == imported.name }) {
+                            profileNames = profileNames + imported.name
+                        }
+                        profiles = profiles.filterNot { it.uuid == imported.uuid } + imported
+                        configName = imported.name
+                    }
+                    refreshProfiles()
                     // If the service is already running it still holds the previous config;
                     // restart it so the freshly imported profile actually takes effect.
                     scheduleRestart()
                 } else {
                     appendLog("订阅下载失败，请检查链接是否可访问", "ERROR")
+                    createdId?.let { pending -> runCatching { withProfile { delete(pending) } } }
+                    pendingImportName = name
+                    pendingImportUrl = url
+                    pendingImportAge = ageKey
+                    withContext(Dispatchers.Main) {
+                        importError = "订阅内容无效，请检查链接是否已过期"
+                    }
                 }
-                refresh()
             } catch (e: Exception) {
                 appendLog("导入订阅失败：${e.message}", "ERROR")
+                // Roll back the half-created entry: a pending profile is invisible to the list
+                // but still occupies its name, which made retries fail and deletions look dead.
+                createdId?.let { pending -> runCatching { withProfile { delete(pending) } } }
+                pendingImportName = name
+                pendingImportUrl = url
+                pendingImportAge = ageKey
+                withContext(Dispatchers.Main) { importError = importFailureMessage(e) }
             }
+        }
+    }
+
+    /**
+     * Turn a core-side fetch/parse failure into something the user can act on.
+     *
+     * The core reports a YAML decode error verbatim, which is how an HTML error page from an
+     * expired subscription surfaces — accurate but unreadable, and previously log-only.
+     */
+    private fun importFailureMessage(e: Exception): String {
+        val raw = e.message.orEmpty()
+        val status = Regex("""\b(4\d{2}|5\d{2})\b""").find(raw)?.value
+        return when {
+            raw.contains("cannot unmarshal", true) || raw.contains("yaml", true) ->
+                "订阅返回的不是配置内容。\n链接可能已过期，或填的不是订阅地址。"
+            status != null -> "订阅服务器返回 $status。\n链接可能已失效，请更新后重试。"
+            raw.isBlank() -> "订阅导入失败，请检查链接后重试。"
+            else -> "订阅导入失败：${raw.take(80)}"
         }
     }
 
@@ -623,10 +702,14 @@ class AppState(
      * active one the service is restarted so the change actually reaches the core.
      */
     fun updateProfile(oldName: String, newName: String, source: String, ageKey: String) {
-        val profile = profiles.firstOrNull { it.name == oldName } ?: return
         val age = ageKey.trim().ifBlank { null }
         scope.launch(Dispatchers.IO) {
             try {
+                val profile = findProfileByName(oldName)
+                if (profile == null) {
+                    appendLog("保存配置失败：未找到 $oldName", "ERROR")
+                    return@launch
+                }
                 appendLog("正在保存配置：$newName")
                 withProfile {
                     patch(profile.uuid, newName, source, profile.interval, age)
@@ -650,9 +733,13 @@ class AppState(
     }
 
     fun deleteProfile(name: String) {
-        val profile = profiles.firstOrNull { it.name == name } ?: return
         scope.launch(Dispatchers.IO) {
             try {
+                val profile = findProfileByName(name)
+                if (profile == null) {
+                    appendLog("删除配置失败：未找到 $name", "ERROR")
+                    return@launch
+                }
                 withProfile { delete(profile.uuid) }
                 refresh()
                 appendLog("已删除配置：$name")
@@ -710,26 +797,29 @@ class AppState(
 
     /** Load proxy groups and their nodes from the running Clash core. */
     fun loadProxies() {
-        scope.launch(Dispatchers.IO) {
-            try {
-                // Only selectable groups (direct/reject excluded) — these are the
-                // tabs like "🔍GOOGLE" shown at the top of the proxy page.
-                val names = withClash { queryProxyGroupNames(true) }
-                val groups = names.map { name ->
-                    val g = withClash { queryProxyGroup(name, ProxySort.Default) }
-                    ProxyGroupInfo(
-                        name = name,
-                        type = g.type,
-                        now = g.now,
-                        nodes = g.proxies.map { p ->
-                            NodeInfo(p.name, p.type, p.delay, p.isGroup)
-                        }
-                    )
-                }
-                withContext(Dispatchers.Main) { proxyGroups = groups }
-            } catch (_: Exception) {
-                // Service not ready; the poll loop will retry.
+        scope.launch(Dispatchers.IO) { loadProxiesNow() }
+    }
+
+    /** Suspending so pull-to-refresh can hide its indicator once the list is fresh. */
+    suspend fun loadProxiesNow() {
+        try {
+            // Only selectable groups (direct/reject excluded) — these are the
+            // tabs like "🔍GOOGLE" shown at the top of the proxy page.
+            val names = withClash { queryProxyGroupNames(true) }
+            val groups = names.map { name ->
+                val g = withClash { queryProxyGroup(name, ProxySort.Default) }
+                ProxyGroupInfo(
+                    name = name,
+                    type = g.type,
+                    now = g.now,
+                    nodes = g.proxies.map { p ->
+                        NodeInfo(p.name, p.type, p.delay, p.isGroup)
+                    }
+                )
             }
+            withContext(Dispatchers.Main) { proxyGroups = groups }
+        } catch (_: Exception) {
+            // Service not ready; the poll loop will retry.
         }
     }
 
@@ -982,6 +1072,7 @@ class AppState(
             .putBoolean("tab_bar_labels", tabBarLabels)
             .putBoolean("predictive_back", predictiveBack)
             .putBoolean("collapse_bar_on_scroll", collapseBarOnScroll)
+            .putBoolean("sort_nodes_by_delay", sortNodesByDelay)
             .apply()
     }
 

@@ -151,6 +151,23 @@ fun SettingsPage(state: AppState, controller: ThemeController, nav: MochiNavigat
                             )
                         },
                     )
+                    MochiListRow(
+                        title = "节点按延迟排序",
+                        subtitle = if (state.sortNodesByDelay) {
+                            "节点页按延迟从低到高排列，未测速的排在最后"
+                        } else {
+                            "节点页保持配置里的原始顺序"
+                        },
+                        trailing = {
+                            MochiSwitch(
+                                checked = state.sortNodesByDelay,
+                                onCheckedChange = {
+                                    state.sortNodesByDelay = it
+                                    state.saveLayoutPrefs()
+                                },
+                            )
+                        },
+                    )
                 }
             }
 

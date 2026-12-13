@@ -12,6 +12,7 @@ import ui.feice.mochi.basic.MochiBarButton
 import ui.feice.mochi.basic.MochiChip
 import ui.feice.mochi.basic.MochiChipGroup
 import ui.feice.mochi.basic.MochiEmptyState
+import ui.feice.mochi.basic.MochiSearchBar
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.mochiListSection
 import ui.feice.mochi.list.rows
@@ -26,6 +27,21 @@ fun ProxiesPage(state: AppState, nav: MochiNavigator) {
     val groupIndex = selectedGroup.coerceIn(0, (groupCount - 1).coerceAtLeast(0))
     val group = state.proxyGroups.getOrNull(groupIndex)
     val testing = group != null && group.name in state.testingGroups
+    val query = state.nodeQuery.trim()
+
+    // Derived on every recomposition instead of being remembered: a finished delay test
+    // replaces the node list, and the order has to follow it without an extra request.
+    val visibleNodes = group?.nodes.orEmpty()
+        .filter { query.isBlank() || it.name.contains(query, ignoreCase = true) }
+        .let { nodes ->
+            if (state.sortNodesByDelay) {
+                // Stable sort, so equally fast nodes keep the group's own order. Untested and
+                // timed-out nodes (delay 0) are pushed to the end instead of the front.
+                nodes.sortedBy { if (it.delay in 1..60000) it.delay else Int.MAX_VALUE }
+            } else {
+                nodes
+            }
+        }
 
     // The snapshot is not loaded eagerly at start; fetch it when this page opens.
     LaunchedEffect(Unit) {
@@ -36,6 +52,15 @@ fun ProxiesPage(state: AppState, nav: MochiNavigator) {
         title = "节点",
         subtitle = "选择代理节点",
         navigationIcon = { MochiBackButton() },
+        // Pull down to re-read the snapshot from the core; the list re-sorts itself after.
+        onRefresh = { state.loadProxiesNow() },
+        searchBar = {
+            MochiSearchBar(
+                query = state.nodeQuery,
+                onQueryChange = { state.nodeQuery = it },
+                placeholder = "搜索节点",
+            )
+        },
         actions = {
             MochiBarButton(
                 text = if (testing) "测试中" else "测试延迟",
@@ -49,7 +74,7 @@ fun ProxiesPage(state: AppState, nav: MochiNavigator) {
                 MochiEmptyState(
                     title = if (state.running) "未读取到节点" else "代理未开启",
                     message = if (state.running) {
-                        "确认配置已加载，然后重新进入本页。"
+                        "确认配置已加载，然后下拉刷新本页。"
                     } else {
                         "先在主页开启代理，节点列表才会出现。"
                     },
@@ -70,16 +95,33 @@ fun ProxiesPage(state: AppState, nav: MochiNavigator) {
                 }
             }
 
+            if (visibleNodes.isEmpty()) {
+                item {
+                    MochiEmptyState(
+                        title = "没有匹配的节点",
+                        message = "当前分组里没有包含「$query」的节点，换个关键词试试。",
+                    )
+                }
+            }
+
             mochiListSection(
                 "nodes",
-                header = "节点",
+                header = if (query.isBlank()) {
+                    "节点"
+                } else {
+                    "节点（${visibleNodes.size}/${group.nodes.size}）"
+                },
                 footer = when {
                     testing -> "正在测试延迟，完成后会自动刷新结果。"
+                    visibleNodes.isEmpty() -> "清空搜索框可查看全部节点。"
+                    state.sortNodesByDelay && group.name in state.testedGroups ->
+                        "已按延迟从低到高排列。当前节点：${group.now.ifBlank { "未选择" }}"
                     group.name in state.testedGroups -> "当前节点：${group.now.ifBlank { "未选择" }}"
+                    state.sortNodesByDelay -> "已按延迟从低到高排列，未测速的节点排在最后。"
                     else -> "点右上角「测试延迟」可测量每个节点的响应时间。"
                 },
             ) {
-                rows(group.nodes, key = { "${group.name}/${it.name}" }) { node ->
+                rows(visibleNodes, key = { "${group.name}/${it.name}" }) { node ->
                     MochiListRow(
                         title = node.name,
                         subtitle = nodeStateLabel(node, testing, group.name in state.testedGroups),

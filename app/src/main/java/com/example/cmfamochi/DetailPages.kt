@@ -3,6 +3,7 @@ package com.example.cmfamochi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,11 +73,16 @@ fun ConfigsPage(state: AppState, nav: MochiNavigator) {
         mode = ConfigSheet.Edit
     }
 
+    // Always re-read when the page opens: an import or rename finished elsewhere used to stay
+    // invisible until the app itself was restarted.
+    LaunchedEffect(Unit) { state.refreshProfiles() }
+
     Box(Modifier.mochiSheetBackdrop(sheet)) {
         LiteLazyScaffold(
             title = "配置",
             subtitle = "订阅与配置文件",
             navigationIcon = { MochiBackButton() },
+            onRefresh = { state.refreshProfiles() },
             actions = {
                 MochiBarButton(
                     text = "导入",
@@ -227,13 +233,15 @@ fun ConfigsPage(state: AppState, nav: MochiNavigator) {
         )
     }
 
-    // Reachability failure surfaced after the import sheet has closed: the sheet's own
-    // error line is gone by then, so the reason has to be a dialog.
+    // Any import failure surfaced after the import sheet has closed: the sheet's own error
+    // line is gone by then, so the reason has to be a dialog. This covers both "host
+    // unreachable" and "the core could not parse what the host returned" (expired links
+    // usually answer with an HTML error page).
     state.importError?.let { message ->
         MochiDialog(
             visible = true,
             onDismissRequest = { state.importError = null },
-            title = "订阅无法访问",
+            title = if (message.startsWith("订阅链接无法访问")) "订阅无法访问" else "导入失败",
             message = message,
             actions = persistentListOf(
                 MochiDialogAction(
