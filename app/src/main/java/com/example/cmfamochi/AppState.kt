@@ -39,6 +39,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ui.feice.mochi.theme.ColorSchemeMode
+import java.net.HttpURLConnection
+import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -140,6 +142,10 @@ class AppState(
     var tabBarLabels by mutableStateOf(true)
     /** Let the navigation host render the predictive back animation. */
     var predictiveBack by mutableStateOf(true)
+    /** Collapse the tab bar into its compact round capsule while the page scrolls; opt-in. */
+    var collapseBarOnScroll by mutableStateOf(false)
+    /** Non-null while the last import attempt could not reach the subscription URL. */
+    var importError by mutableStateOf<String?>(null)
 
 
     var accessMode by mutableIntStateOf(1)
@@ -185,6 +191,7 @@ class AppState(
         liquidGlass = uiPrefs.getBoolean("liquid_glass", false)
         tabBarLabels = uiPrefs.getBoolean("tab_bar_labels", true)
         predictiveBack = uiPrefs.getBoolean("predictive_back", true)
+        collapseBarOnScroll = uiPrefs.getBoolean("collapse_bar_on_scroll", false)
         // One-time migration: builds before this one shipped TUN off, and the v2 reset
         // forced it off for everyone. Flip existing installs to on once so the default
         // actually reaches devices that already have a stored value.
@@ -477,6 +484,15 @@ class AppState(
     fun createProfileFromUrl(name: String, url: String, ageKey: String = "") {
         val age = ageKey.trim().ifBlank { null }
         scope.launch(Dispatchers.IO) {
+            withContext(Dispatchers.Main) { importError = null }
+            // Probe before touching the profile store: when the subscription host is
+            // unreachable, commit() used to fail silently and leave a pending profile
+            // behind, so the user saw "nothing happened" instead of a reason.
+            if (!probeSubscription(url)) {
+                appendLog("订阅链接无法访问：$url", "ERROR")
+                withContext(Dispatchers.Main) { importError = "订阅链接无法访问请检查更新" }
+                return@launch
+            }
             try {
                 appendLog("正在下载订阅：$name")
                 // Reuse an existing profile with the same URL to avoid duplicate names,
@@ -514,6 +530,38 @@ class AppState(
             } catch (e: Exception) {
                 appendLog("导入订阅失败：${e.message}", "ERROR")
             }
+        }
+    }
+
+    /**
+     * Cheap reachability probe for a subscription URL.
+     *
+     * Asks for a single byte so a working host answers fast without streaming the whole
+     * subscription, and tolerates 416 (server ignores Range) as "reachable". Only http(s)
+     * is probed; anything else is handed to the core untouched.
+     */
+    private fun probeSubscription(source: String): Boolean {
+        val parsed = runCatching { URL(source) }.getOrNull() ?: return true
+        val scheme = parsed.protocol.orEmpty().lowercase()
+        if (scheme != "http" && scheme != "https") return true
+        return try {
+            val connection = (parsed.openConnection() as HttpURLConnection).apply {
+                connectTimeout = PROBE_TIMEOUT_MS
+                readTimeout = PROBE_TIMEOUT_MS
+                instanceFollowRedirects = true
+                requestMethod = "GET"
+                setRequestProperty("Range", "bytes=0-0")
+                setRequestProperty("User-Agent", "AegisX")
+            }
+            try {
+                val code = connection.responseCode
+                code in 200..399 || code == 416
+            } finally {
+                connection.disconnect()
+            }
+        } catch (e: Exception) {
+            appendLog("订阅连通性测试失败：${e.message}", "WARN")
+            false
         }
     }
 
@@ -894,6 +942,7 @@ class AppState(
         uiPrefs.edit()
             .putBoolean("tab_bar_labels", tabBarLabels)
             .putBoolean("predictive_back", predictiveBack)
+            .putBoolean("collapse_bar_on_scroll", collapseBarOnScroll)
             .apply()
     }
 
@@ -1023,6 +1072,9 @@ class AppState(
     }
 
     companion object {
+        /** Connect/read timeout for the pre-import subscription reachability probe. */
+        private const val PROBE_TIMEOUT_MS = 8000
+
         val modes = listOf("直连", "全局", "规则", "脚本")
         val accessModes = listOf("关闭", "白名单", "黑名单")
         val toggleLabels = mapOf(

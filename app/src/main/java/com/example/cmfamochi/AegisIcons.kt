@@ -36,6 +36,7 @@ object AegisIcons {
     @DrawableRes val Contrast = R.drawable.ic_aegis_contrast
     @DrawableRes val Palette = R.drawable.ic_aegis_palette
     @DrawableRes val Brush = R.drawable.ic_aegis_brush
+    @DrawableRes val Droplet = R.drawable.ic_aegis_droplet
     @DrawableRes val Gauge = R.drawable.ic_aegis_gauge
     @DrawableRes val Bolt = R.drawable.ic_aegis_bolt
     @DrawableRes val Power = R.drawable.ic_aegis_power

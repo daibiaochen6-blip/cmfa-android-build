@@ -226,6 +226,24 @@ fun ConfigsPage(state: AppState, nav: MochiNavigator) {
             ),
         )
     }
+
+    // Reachability failure surfaced after the import sheet has closed: the sheet's own
+    // error line is gone by then, so the reason has to be a dialog.
+    state.importError?.let { message ->
+        MochiDialog(
+            visible = true,
+            onDismissRequest = { state.importError = null },
+            title = "订阅无法访问",
+            message = message,
+            actions = persistentListOf(
+                MochiDialogAction(
+                    label = "知道了",
+                    role = MochiDialogActionRole.Cancel,
+                    onClick = { state.importError = null },
+                ),
+            ),
+        )
+    }
 }
 
 @Composable

@@ -91,6 +91,7 @@ fun SettingsPage(state: AppState, controller: ThemeController, nav: MochiNavigat
                     // material table for the liquid glass one.
                     MochiListRow(
                         title = "液态玻璃",
+                        leading = { AegisIcon(AegisIcons.Droplet) },
                         subtitle = if (state.liquidGlass) {
                             "栏、面板与弹窗实时模糊折射，耗电更高"
                         } else {
@@ -128,6 +129,23 @@ fun SettingsPage(state: AppState, controller: ThemeController, nav: MochiNavigat
                                 checked = state.predictiveBack,
                                 onCheckedChange = {
                                     state.predictiveBack = it
+                                    state.saveLayoutPrefs()
+                                },
+                            )
+                        },
+                    )
+                    MochiListRow(
+                        title = "上滑收起底栏",
+                        subtitle = if (state.collapseBarOnScroll) {
+                            "上滑页面时底栏收缩为圆形胶囊，下滑还原"
+                        } else {
+                            "底栏保持展开，不随页面滚动变化"
+                        },
+                        trailing = {
+                            MochiSwitch(
+                                checked = state.collapseBarOnScroll,
+                                onCheckedChange = {
+                                    state.collapseBarOnScroll = it
                                     state.saveLayoutPrefs()
                                 },
                             )

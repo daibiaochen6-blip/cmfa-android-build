@@ -38,6 +38,9 @@ fun MainTabs(state: AppState, controller: ThemeController, nav: MochiNavigator) 
         items = tabs,
         state = tabState,
         behavior = behavior,
+        // Library-native scroll behaviour: the bar morphs into its round capsule while
+        // the page scrolls up and expands again on the way back. Opt-in per the setting.
+        collapseOnScroll = state.collapseBarOnScroll,
     ) { index ->
         when (index) {
             0 -> HomePage(state, nav)
